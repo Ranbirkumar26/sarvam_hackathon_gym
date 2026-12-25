@@ -1,24 +1,60 @@
 const $ = id => document.getElementById(id);
 const video = $("video"), overlay = $("overlay"), pen = overlay.getContext("2d");
-// MediaPipe's numbers for the eight joints, in the order the server expects.
-const JOINTS = [11, 12, 23, 24, 25, 26, 27, 28];
-const [LS, RS, LH, RH, LK, RK, LA, RA] = JOINTS.keys();
+// MediaPipe's numbers for the twelve joints, in the order the server expects.
+const JOINTS = [11, 12, 23, 24, 25, 26, 27, 28, 13, 14, 15, 16];
+const [LS, RS, LH, RH, LK, RK, LA, RA, LE, RE, LW, RW] = JOINTS.keys();
 const TORSO = [[LS, RS], [LH, RH], [LS, LH], [RS, RH]];
 const LEGS = [[LH, LK], [RH, RK], [LK, LA], [RK, RA]];
+const ARMS = [[LS, LE], [RS, RE], [LE, LW], [RE, RW]];
+const LIFTS = {
+  squat: {
+    pick: "Choose a squat video", film: "Film from the side to check depth and back. Film from the front, feet in frame, to check knees.",
+    lost: "I can't see your shoulders, hips and knees. Step back so they're all in frame.",
+    none: ["No squats found.", "Use a video where shoulders, hips and knees stay in frame, and you stand up fully between reps."],
+    gauge: { top: "Standing", bottom: "Deep", from: 1.05, to: -.6, good: [.18, -.6], line: 0, name: ["Knee", "height"] },
+  },
+  press: {
+    pick: "Choose a shoulder press video", film: "Film from the front to check both arms. Film from the side to check your back.",
+    lost: "I can't see your shoulders, elbows and hands. Keep them in frame, even at the top.",
+    none: ["No shoulder presses found.", "Use a video where shoulders, elbows and hands stay in frame, and start with your hands at your shoulders."],
+    gauge: { top: "Overhead", bottom: "Shoulders", from: 1.1, to: -.1, good: [1.1, .8], line: .53, name: ["Elbows", "level"] },
+  },
+  bench: {
+    pick: "Choose a bench press video", film: "Film from your feet, at bench height, to check both arms. From the side works for depth and straight arms.",
+    lost: "I can't see your shoulders, elbows and hands. Film from your feet or your side, not from behind your head.",
+    none: ["No bench presses found.", "Film from your feet or your side at bench height, with elbows and hands in frame at the top and the bottom."],
+    gauge: { top: "Arms straight", bottom: "Chest", from: 1.1, to: -.1, good: [.53, -.1], line: .53, name: ["Elbows", "level"] },
+  },
+};
 const COLOUR = { fix: "#c22f25", good: "#17794a", blue: "#1c4e9d", yellow: "#f3b90c" };
 
-let info, lang = "en-IN", pose, latest = null, socket, reps = [], url = null;
+let info, lift = "squat", lang = "en-IN", pose, latest = null, socket, reps = [], url = null;
 let run = 0;            // goes up on every restart, so late answers from the last run are ignored
-let busy = false, waiting = 0, ended = false, flash = null, unseenSince = null, viewShown = "";
+let held = false, stopped = false, tracked = 0;   // held: the page paused the video. stopped: the person did.
+let busy = false, waiting = 0, ended = false, flash = null, unseenSince = null, viewShown = "", lookedAgain = 0, relook = false;
 const sounds = new Map();
 let audio, playing;
 
 const note = (text = "", bad = false) => { $("note").textContent = text; $("note").classList.toggle("bad", bad); };
 
-function call(say, why, mood = "") {
+function call(say, why, mood = "", words = "en") {
   $("call").className = `call ${mood}`;
   $("say").textContent = say; $("why").textContent = why;
-  $("say").lang = $("why").lang = lang.slice(0, 2);
+  $("say").lang = $("why").lang = words;
+}
+
+/* The voice picked on the voice test page, if it is still one this app offers. */
+function speakerOf(language) {
+  let picked;
+  try { picked = localStorage.getItem(`voice ${language}`); } catch { /* storage is off: use the first voice */ }
+  return info.voices[language].includes(picked) ? picked : info.voices[language][0];
+}
+const soundOf = (language, key) => `${language} ${speakerOf(language)} ${key}`;
+
+/* Seconds of silence before the first word, so the call isn't late. */
+function quiet(sound) {
+  const wave = sound.getChannelData(0), first = wave.findIndex(v => Math.abs(v) > .01);
+  return Math.max(0, first / sound.sampleRate - .02);
 }
 
 /* Voice: every line is fetched before the set starts, so speaking is instant. */
@@ -26,26 +62,27 @@ async function loadVoice() {
   if (!info.voice) return "Using this browser's voice. Add a Sarvam key to .env for the real coach.";
   let problem = "";
   const wanted = lang;
-  await Promise.all(Object.keys(info.lines).filter(k => !sounds.has(wanted + k)).map(async key => {
+  await Promise.all(info.exercises[lift].lines.filter(k => !sounds.has(soundOf(wanted, k))).map(async key => {
     try {
-      const r = await fetch(`voice/${wanted}/${key}.wav`);
+      const r = await fetch(`voice/${wanted}/${key}.wav?speaker=${speakerOf(wanted)}`);
       if (!r.ok) throw new Error((await r.json()).error);
-      sounds.set(wanted + key, await audio.decodeAudioData(await r.arrayBuffer()));
+      sounds.set(soundOf(wanted, key), await audio.decodeAudioData(await r.arrayBuffer()));
     } catch (e) { problem = e.message; }
   }));
   return problem && `${problem} Using this browser's voice for missing lines.`;
 }
 
 function speak(key) {
-  const sound = sounds.get(lang + key);
+  const sound = sounds.get(soundOf(lang, key));
   playing?.stop(); playing = null;
   window.speechSynthesis?.cancel();
   if (sound) {
     playing = audio.createBufferSource();
-    playing.buffer = sound; playing.connect(audio.destination); playing.start();
+    playing.buffer = sound; playing.connect(audio.destination); playing.start(0, quiet(sound));
   } else if (window.speechSynthesis) {
     const u = new SpeechSynthesisUtterance(info.lines[key][lang]);
-    u.lang = lang; u.rate = 1.1; speechSynthesis.speak(u);
+    const how = info.settings[info.tones[key]];
+    u.lang = lang; u.rate = how.pace * 1.05; u.pitch = 1 + how.pitch * 2; speechSynthesis.speak(u);
   }
 }
 
@@ -94,10 +131,10 @@ function reset() {
   stop();
   video.removeAttribute("src"); video.load();
   video.hidden = overlay.hidden = $("go").hidden = $("controls").hidden = true;
-  $("drop").hidden = false; $("sample").hidden = !info.sample; $("file").value = "";
+  $("drop").hidden = false; $("pick").textContent = LIFTS[lift].pick; $("sample").hidden = !info.sample || lift !== "squat"; $("file").value = "";
   reps = []; $("reps").replaceChildren(); $("checks").replaceChildren(); viewShown = ""; gauge(null);
   call("Every rep gets a call before the next one starts.",
-       "Film from the side to check depth and back. Film from the front, feet in frame, to check knees.");
+       LIFTS[lift].film);
 }
 
 function stop() {
@@ -111,20 +148,31 @@ function stop() {
 async function start() {
   stop();
   const mine = run;
-  reps = []; ended = false; waiting = 0; flash = null; unseenSince = null; viewShown = "";
+  reps = []; ended = false; waiting = 0; flash = null; unseenSince = null; viewShown = ""; lookedAgain = 0; relook = false;
   $("reps").replaceChildren(); $("checks").replaceChildren(); gauge(null);
   $("go").hidden = true; $("controls").hidden = false; $("pause").textContent = "Pause"; $("pause").disabled = false;
   call("Watching.", "The first call comes when you finish your first rep.");
   audio.resume();
-  video.playbackRate = 1; video.currentTime = 0;
-  pace.t = null;
-  pose.reset(); latest = null;
-  const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/live`);
+  video.currentTime = 0; pace.t = null;
+  const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/live?exercise=${lift}`);
   socket = ws;
   ws.onmessage = m => { if (mine === run) answer(JSON.parse(m.data)); };
   ws.onclose = () => { if (mine === run) { stop(); $("pause").disabled = true; note("Lost the connection to the coach. Check that the app is still running, then start over.", true); } };
   await new Promise(open => { ws.onopen = open; });
   if (mine !== run) return;
+  // Finding the body takes much longer than following it. Do that before the video moves, then time a few frames
+  // to choose a speed this computer can keep up with from the first rep.
+  if (video.seeking) await new Promise(done => video.addEventListener("seeked", done, { once: true }));
+  pose.reset(); latest = null;
+  let took = 0;
+  for (let i = 0; i < 4; i++) {
+    const began = performance.now();
+    await pose.send({ image: video });
+    if (mine !== run) return;
+    if (i) took = Math.max(took, performance.now() - began);
+  }
+  video.playbackRate = Math.max(.1, Math.min(1, 1000 / took / 18));
+  held = stopped = false; tracked = 0;
   await video.play();
   next(mine);
 }
@@ -137,9 +185,13 @@ function next(mine) {
   onFrame(async t => {
     if (mine !== run) return;
     next(mine);
-    if (busy) return;    // still on the last frame: skip this one and stay in step with the video
-    busy = true;
+    if (busy) {          // still on the last frame: skip this one, but never let the video run far ahead
+      if (t - tracked > .15 && !video.paused) { held = true; video.pause(); }
+      return;
+    }
+    busy = true; tracked = t;
     try {
+      if (relook) { relook = false; held = true; video.pause(); pose.reset(); }
       await pose.send({ image: video });
       if (mine !== run) return;
       const p = joints();
@@ -149,7 +201,10 @@ function next(mine) {
         socket.send(JSON.stringify({ t, p: p && p.flatMap(j => [j.x * video.videoWidth / video.videoHeight, j.y, j.v]).map(n => +n.toFixed(4)) }));
       }
       keepUp(t);
-    } finally { busy = false; }
+    } finally {
+      busy = false;
+      if (held && mine === run) { held = false; if (!stopped && !video.ended) video.play().catch(() => {}); }
+    }
   });
 }
 
@@ -172,9 +227,11 @@ const joints = () => latest && JOINTS.map(i => ({ x: latest[i].x, y: latest[i].y
 
 function answer(m) {
   waiting--;
-  if (m.phase === "finding") {
+  if (m.phase === "finding" && !ended) {
     unseenSince ??= m.t;
-    if (m.t - unseenSince > 2) note("I can't see your shoulders, hips and knees. Step back so they're all in frame.", true);
+    if (m.t - unseenSince > 2) note(LIFTS[lift].lost, true);
+    // The tracker can lock on to something that isn't a body and stay there. Make it look again.
+    if (m.t - lookedAgain > 2) { lookedAgain = m.t; if (m.t - unseenSince > 2) relook = true; }
   } else if (unseenSince !== null) { unseenSince = null; if ($("note").classList.contains("bad")) note(); }
   if (m.view) checks(m);
   gauge(m.depth);
@@ -187,7 +244,7 @@ function finish(rep) {
   speak(cue.key);
   rep.lag = Math.max(0, video.currentTime - rep.end) / video.playbackRate;
   reps.push(rep);
-  call(cue.say[lang], cue.why[lang], mood);
+  call(cue.say[lang], cue.why[lang], mood, lang.slice(0, 2));
   flash = cue.issue && { issue: cue.issue, until: performance.now() + 1200 };
   const li = document.createElement("li");
   li.className = mood;
@@ -204,9 +261,14 @@ function checks({ view, checks: c }) {
   const key = view + JSON.stringify(c);
   if (key === viewShown) return;
   viewShown = key;
-  const items = [["Depth", true, "checking"], ["Speed", true, "checking"],
-    ["Back", c.back, c.back ? "checking" : "film from the side"],
-    ["Knees", c.knees, c.knees ? "checking" : view === "front" ? "get your feet in frame" : "film from the front"]];
+  const on = "checking";
+  const items = lift === "squat"
+    ? [["Depth", true, on], ["Speed", true, on],
+      ["Back", c.back, c.back ? on : "film from the side"],
+      ["Knees", c.knees, c.knees ? on : view === "front" ? "get your feet in frame" : "film from the front"]]
+    : [["Range", true, on], ["Speed", true, on], ["Straight arms", true, on],
+      ["Both arms", c.even, c.even ? on : lift === "bench" ? "film from your feet" : "film from the front"],
+      ...(lift === "press" ? [["Back", c.back, c.back ? on : "film from the side"]] : [])];
   $("checks").replaceChildren(...items.map(([name, on, text]) => {
     const li = document.createElement("li"), b = document.createElement("b");
     b.textContent = name; li.append(b, ` ${text}`); li.className = on ? "" : "off";
@@ -221,7 +283,7 @@ function summary() {
   const done = reps.filter(r => r.counted), count = {};
   for (const r of reps) if (r.cue.issue) count[r.cue.issue] = (count[r.cue.issue] || 0) + 1;
   const [worst] = Object.entries(count).sort((a, b) => b[1] - a[1]);
-  if (!reps.length) return call("No squats found.", "Use a video where shoulders, hips and knees stay in frame, and you stand up fully between reps.");
+  if (!reps.length) return call(...LIFTS[lift].none);
   const clean = done.filter(r => r.sure && !r.cue.issue).length;
   const last = worst && reps.findLast(r => r.cue.issue === worst[0]);
   call(`${done.length} ${done.length === 1 ? "rep" : "reps"}, ${clean} clean.`,
@@ -229,7 +291,7 @@ function summary() {
             : "Nothing to fix in what this camera angle can show.");
 }
 
-/* The skeleton, and a line at knee height: get your hips down to it. */
+/* The skeleton, and a line to reach: knee height for the hips, shoulder height for the elbows. */
 function draw(p) {
   const w = overlay.width = video.videoWidth, h = overlay.height = video.videoHeight;
   if (!p) return;
@@ -242,8 +304,9 @@ function draw(p) {
     for (const [a, b] of pairs) if (ok(a) && ok(b)) { pen.beginPath(); pen.moveTo(...at(a)); pen.lineTo(...at(b)); pen.stroke(); }
   };
   lines(TORSO, hot === "lean" || hot === "hips");
-  lines(LEGS, hot === "knees");
-  const knee = p[LK].v > p[RK].v ? LK : RK, hip = knee === LK ? LH : RH;
+  lines(lift === "squat" ? LEGS : ARMS, ["knees", "uneven", "lockout"].includes(hot));
+  const [left, right] = lift === "squat" ? [[LK, LH], [RK, RH]] : [[LS, LE], [RS, RE]];
+  const [knee, hip] = p[left[0]].v > p[right[0]].v ? left : right;   // or shoulder and elbow
   if (p[knee].v < .4) return;
   const [, ky] = at(knee), [hx, hy] = at(hip), reach = h * .22;
   const deep = hy >= ky;
@@ -254,11 +317,14 @@ function draw(p) {
   pen.beginPath(); pen.arc(hx, hy, size * 2.4, 0, 7); pen.fill();
 }
 
-/* Depth gauge: 1 is standing, 0 is hips level with knees. Every rep leaves a mark where it turned. */
+/* The gauge: how high the hips or the hands are. Every rep leaves a mark where it turned. */
 const NS = "http://www.w3.org/2000/svg";
-const yOf = d => 40 + (1.05 - Math.max(-.6, Math.min(1.05, d))) / 1.65 * 520;
+function yOf(d) {
+  const { from, to } = LIFTS[lift].gauge;
+  return 40 + (from - Math.max(to, Math.min(from, d))) / (from - to) * 520;
+}
 function gauge(depth) {
-  const parts = [];
+  const parts = [], g = LIFTS[lift].gauge;
   const add = (tag, attrs, text) => {
     const e = document.createElementNS(NS, tag);
     for (const k in attrs) e.setAttribute(k, attrs[k]);
@@ -266,11 +332,11 @@ function gauge(depth) {
     parts.push(e);
   };
   add("rect", { x: 44, y: 40, width: 32, height: 520, fill: "#f3f6f7", stroke: "#b4c0c7" });
-  add("rect", { x: 44, y: yOf(.15), width: 32, height: 560 - yOf(.15), fill: "#bfe0cf" });
-  add("text", { x: 60, y: 28, "text-anchor": "middle" }, "Standing");
-  add("text", { x: 60, y: 580, "text-anchor": "middle" }, "Deep");
-  add("line", { x1: 36, x2: 84, y1: yOf(0), y2: yOf(0), stroke: "#14212b", "stroke-width": 2 });
-  add("text", { x: 0, y: yOf(0) - 6 }, "Knee"); add("text", { x: 0, y: yOf(0) + 12 }, "height");
+  add("rect", { x: 44, y: yOf(g.good[0]), width: 32, height: yOf(g.good[1]) - yOf(g.good[0]), fill: "#bfe0cf" });
+  add("text", { x: 60, y: 28, "text-anchor": "middle" }, g.top);
+  add("text", { x: 60, y: 580, "text-anchor": "middle" }, g.bottom);
+  add("line", { x1: 36, x2: 84, y1: yOf(g.line), y2: yOf(g.line), stroke: "#14212b", "stroke-width": 2 });
+  add("text", { x: 0, y: yOf(g.line) - 6 }, g.name[0]); add("text", { x: 0, y: yOf(g.line) + 14 }, g.name[1]);
   for (const [i, r] of reps.entries()) {
     const now = i === reps.length - 1, y = yOf(r.depth), c = r.cue.issue ? COLOUR.fix : COLOUR.good;
     add("line", { x1: 46, x2: now ? 88 : 74, y1: y, y2: y, stroke: c, "stroke-width": now ? 4 : 2, opacity: now ? 1 : .45 });
@@ -284,9 +350,14 @@ $("file").onchange = e => e.target.files[0] && choose(e.target.files[0], e.targe
 $("sample").onclick = () => choose("sample", "Sample video");
 $("go").onclick = start; $("again").onclick = start; $("other").onclick = () => { note(); reset(); };
 $("pause").onclick = () => {
-  if (video.paused) { video.play(); $("pause").textContent = "Pause"; } else { video.pause(); $("pause").textContent = "Continue"; }
+  stopped = !stopped;
+  if (stopped) video.pause(); else if (!held) video.play();
+  $("pause").textContent = stopped ? "Continue" : "Pause";
 };
-video.onended = () => { ended = true; setTimeout(() => ended && summary(), 800); };
+video.onended = () => {
+  if (socket?.readyState === 1) { waiting++; socket.send(JSON.stringify({ t: video.duration, p: null, end: true })); }
+  ended = true; setTimeout(() => ended && summary(), 800);
+};
 for (const [name, on] of [["dragover", true], ["dragleave", false], ["drop", false]])
   $("drop").addEventListener(name, e => {
     e.preventDefault(); $("drop").classList.toggle("over", on);
@@ -294,10 +365,17 @@ for (const [name, on] of [["dragover", true], ["dragleave", false], ["drop", fal
   });
 $("lang").onchange = async e => {
   lang = e.target.value;
+  try { localStorage.setItem("language", lang); } catch { /* storage is off */ }
   if (audio) note(await loadVoice());
 };
 
 info = await (await fetch("api/info")).json();
 $("lang").replaceChildren(...Object.entries(info.languages).map(([code, name]) => new Option(name, code)));
-$("sample").hidden = !info.sample;
-gauge(null);
+for (const [key, { name }] of Object.entries(info.exercises)) {
+  const label = document.createElement("label"), input = document.createElement("input");
+  Object.assign(input, { type: "radio", name: "lift", value: key, checked: key === lift });
+  input.onchange = () => { lift = key; note(); reset(); };
+  label.append(input, name); $("lifts").append(label);
+}
+try { const kept = localStorage.getItem("language"); if (info.languages[kept]) $("lang").value = lang = kept; } catch { /* storage is off */ }
+reset();

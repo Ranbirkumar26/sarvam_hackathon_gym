@@ -19,9 +19,9 @@ Point = tuple[float, float, float]  # x, y (both in frame heights, y down), visi
 STANDING = 0.85        # above this the person is up
 COUNTS = 0.50          # a rep has to pass this to count
 TRIED = 0.70           # got this low but not to COUNTS: an attempt that doesn't count
-DEEP_ENOUGH = 0.15     # thighs within about 9 degrees of level
+DEEP_ENOUGH = 0.18     # thighs within about 10 degrees of level
 FAST_DOWN = 0.45       # seconds
-LEAN_OVER_SHIN = 22    # degrees the back may tip further than the shins
+LEAN_OVER_SHIN = 12    # degrees the back may tip further than the shins. Filmed: -5 to -2 on good reps, 2 to 17 on bad
 LEAN_ALONE = 55        # degrees, when the shins can't be seen
 HIPS_FIRST = 12        # degrees the back tips further while standing up
 CAVE = 0.80            # knee gap divided by ankle gap
@@ -42,9 +42,10 @@ class Rep:
     down: float
     up: float
     depth: float
-    thigh: int                  # degrees above level at the bottom, negative is deeper
+    above: int                  # degrees thighs (or upper arms) stopped above level, negative is deeper
     lean: int | None = None     # None means this camera angle can't show it
     knees: float | None = None
+    elbow: int | None = None    # degrees with the arms straightest, 180 is locked out
     issues: list[str] = field(default_factory=list)
     counted: bool = True
     slower: float = 1.0         # time to stand up, compared with the first three reps
@@ -78,6 +79,24 @@ def _mid(a: Point, b: Point) -> Point:
     return ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, min(a[2], b[2]))
 
 
+def tiring(rep: Rep, before: list[Rep], slack: float, lasting: bool = False) -> None:
+    """Compares the effort of this rep with the first three.
+
+    Arms vary more from rep to rep than legs do, so with `lasting` one slow rep isn't enough:
+    the one before must have been slow too, and this one must take over a second."""
+    early = [r.up for r in before if r.counted and r.sure][:3]
+    if len(early) < 3:
+        return
+    usual = max(median(early), 0.1)
+    rep.slower = rep.up / usual
+    if lasting and (rep.up < 1.0 or before[-1].slower < 1.3):
+        return
+    if (rep.up - slack) / usual >= SPENT:
+        rep.issues.append("spent")
+    elif (rep.up - slack) / usual >= SLOWING:
+        rep.issues.append("slowing")
+
+
 class LiveCoach:
     def __init__(self) -> None:
         self.reps: list[Rep] = []
@@ -109,6 +128,10 @@ class LiveCoach:
         rep = self._step(frame)
         return self._state(s, rep)
 
+    def end(self) -> dict:
+        """The video is over. A squat only counts once standing, so there is nothing left to call."""
+        return self._state()
+
     # What the camera can show
 
     @staticmethod
@@ -126,7 +149,7 @@ class LiveCoach:
         self._feet.append(one if self.view == "side" else both)
         self._widths, self._feet = self._widths[-90:], self._feet[-90:]
         width = median(self._widths)
-        self.view = "side" if width < 0.33 else "front" if width > 0.62 else "angle"
+        self.view = "side" if width < 0.38 else "front" if width > 0.62 else "angle"
         feet = sum(self._feet) > len(self._feet) * 0.6
         self.checks = {"depth": True, "speed": True, "back": self.view == "side",
                        "knees": self.view == "front" and feet, "feet": feet}
@@ -208,7 +231,7 @@ class LiveCoach:
         counted = low.s <= COUNTS or not sure
         rep = Rep(number=sum(r.counted for r in self.reps) + counted, start=began, bottom=turn, end=end,
                   down=turn - began, up=end - turn, depth=low.s, counted=counted, sure=sure,
-                  thigh=round(math.degrees(math.asin(max(-1.0, min(1.0, low.s))))))
+                  above=round(math.degrees(math.asin(max(-1.0, min(1.0, low.s))))))
         if not rep.sure:
             return rep
         if not counted:
@@ -241,14 +264,7 @@ class LiveCoach:
         slack = gap if gap > SPARSE else 0.0  # either end of a movement may fall between two frames
         if rep.down + slack < FAST_DOWN:
             rep.issues.append("fast")
-        early = [r.up for r in self.reps if r.counted and r.sure][:3]
-        if len(early) == 3:
-            rep.slower = rep.up / max(median(early), 0.1)
-            slower = (rep.up - slack) / max(median(early), 0.1)
-            if slower >= SPENT:
-                rep.issues.append("spent")
-            elif slower >= SLOWING:
-                rep.issues.append("slowing")
+        tiring(rep, self.reps, slack)
         return rep
 
     def _state(self, s: float | None = None, rep: Rep | None = None) -> dict:

@@ -1,6 +1,9 @@
 # Agla Rep
 
-A squat coach that talks between reps. Upload a video of your set and press play. Each rep is judged while the video plays, and a Sarvam voice tells you the one thing to fix, in Hindi or English, before the next rep starts.
+A gym coach that talks between reps. Upload a video of your set and press play. Each rep is judged while the video plays, and a Sarvam voice tells you the one thing to fix before the next rep starts.
+
+- Exercises: squat, shoulder press, bench press
+- Languages: English, Hindi, Bengali, Marathi, Telugu, Tamil, Gujarati
 
 ![Sketch of the main screen](docs/main-screen-sketch.png)
 
@@ -14,26 +17,27 @@ cd sarvam_hackathon_gym
 
 Open http://localhost:8001. The first run creates `.env`; put your Sarvam API key there and restart. Without a key the browser's own voice speaks instead.
 
-Film from the side to have your back checked, or from the front to have your knees checked. Keep shoulders, hips and knees in frame, and stand up fully between reps.
-
 ## What it checks
 
-| Fault | Camera angle | How it decides |
-|---|---|---|
-| Not deep enough | any | thighs stop more than about 9 degrees above level |
-| Dropping too fast | any | under 0.45 s on the way down |
-| Slowing down, then spent | any | standing up takes 1.5 times, then 2 times, as long as in the first three reps |
-| Leaning forward | side | back tips 22 degrees or more past the shins |
-| Hips rising first | side | back tips 12 degrees further on the way up |
-| Knees caving in | front, feet visible | knee gap under 80% of foot gap |
+| Exercise | Any angle | From the side | From the front |
+|---|---|---|---|
+| Squat | depth, dropping too fast, slowing down | leaning forward, hips rising first | knees caving in (feet visible) |
+| Shoulder press | straight arms, elbows low enough, dropping too fast, slowing down | leaning back | one arm lagging |
+| Bench press | straight arms, low enough, dropping too fast, slowing down | | one arm lagging (film from your feet) |
 
-The screen lists which checks the camera angle allows. If the computer misses too many frames of a rep, the rep is counted but not judged.
+Film bench press at bench height. The screen lists which checks the camera angle allows. If the computer misses too many frames of a rep, the rep is counted but not judged.
+
+## The voice
+
+Every kind of line has its own speed, pitch and loudness: counts are quick, a fix is firm, the same fix again is slower and stronger, praise is bright, and "rest" is calm. Each language has its own native Sarvam voices.
+
+Open http://localhost:8001/voice.html to hear them, pick a voice for each language and mark what sounds wrong. The settings are `TONES` and `VOICES` in `live/voice.py`. The words are in `live/languages`, one file per language. The translations have not been checked by native speakers yet.
 
 ## How it works
 
 ```text
-video in the browser -> MediaPipe pose -> 8 joints per frame -> WebSocket /live
-  -> live/engine.py judges the rep on the frame you stand up (no looking ahead)
+video in the browser -> MediaPipe pose -> 12 joints per frame -> WebSocket /live
+  -> live/engine.py (squat) or live/press.py judges each rep as it ends (no looking ahead)
   -> live/cues.py picks one fix -> live/voice.py speaks it with Sarvam text to speech
 ```
 
@@ -41,8 +45,19 @@ The video stays on your computer. Only the fixed coaching lines go to Sarvam, an
 
 ## What has been tested
 
-- All 19 reps in the bundled real video are found, with no false faults.
-- That lifter's reps are clean, so each fault is tested on simulated squats. The limits still need checking on real bad reps.
+| Real footage | Counted | Result |
+|---|---|---|
+| Bundled squat video | 19 of 19 | no false faults |
+| Squats, good form, seen from an angle | 11 | 2 calls: one shallow, one slowing |
+| Squats, leaning forward on purpose | 11 | "Chest up" on 7 |
+| Shoulder press machine, front | 5 of 5 | no false faults |
+| Dumbbell bench, good form | 11 of 11 | no false faults |
+| Dumbbell bench, second set | 13, plus 1 extra while setting up | no false faults |
+| Dumbbell bench, hands hidden behind the head | most reps missed | don't film from behind the head |
+
+- The lean limit was set using two of these clips, so it needs checking on other people.
+- The other faults are tested on simulated lifters only.
+- Apart from the bundled video, the clips came from public GitHub projects. They were used for testing and are not in this repository.
 - Run the tests: `.venv-live/bin/pip install pytest && .venv-live/bin/python -m pytest tests/test_live.py`
 
 The live coach uses fixed rules. The reinforcement learning work below is the earlier version, which gives its feedback after the whole video is processed.
