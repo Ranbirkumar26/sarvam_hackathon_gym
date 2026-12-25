@@ -1,0 +1,95 @@
+"""Serves the page and coaches over a socket. The video never leaves the browser: only joint positions do."""
+from __future__ import annotations
+
+import json
+import math
+
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+
+from .cues import LANGUAGES, LINES, Cues
+from .engine import LiveCoach, Point
+from .voice import ROOT, Voice, VoiceError, load_env
+
+JOINTS = tuple(f"{side}_{joint}" for joint in ("shoulder", "hip", "knee", "ankle") for side in ("left", "right"))
+SAMPLE = ROOT / "data" / "sample_videos" / "real_squat_sample.mov"
+
+load_env()
+app = FastAPI(title="Live squat coach", docs_url=None, redoc_url=None)
+voice = Voice()
+
+
+def read_frame(message: str) -> tuple[float, dict[str, Point] | None]:
+    """{"t": seconds, "p": 24 numbers (x, y, visibility for each of JOINTS) or null}"""
+    data = json.loads(message)
+    t, flat = float(data["t"]), data.get("p")
+    if not math.isfinite(t):
+        raise ValueError("time must be finite")
+    if flat is None:
+        return t, None
+    if len(flat) != 24:
+        raise ValueError("a frame needs 8 joints")
+    n = [float(v) for v in flat]
+    if not all(map(math.isfinite, n)):
+        raise ValueError("numbers must be finite")
+    return t, {name: (n[i * 3], n[i * 3 + 1], n[i * 3 + 2]) for i, name in enumerate(JOINTS)}
+
+
+@app.websocket("/live")
+async def live(ws: WebSocket) -> None:
+    # A page on another site must not be able to use this app through the visitor's browser.
+    origin = ws.headers.get("origin")
+    if origin and origin.split("://")[-1] != ws.headers.get("host"):
+        await ws.close(1008)
+        return
+    await ws.accept()
+    coach, cues = LiveCoach(), Cues()
+    try:
+        while True:
+            try:
+                t, points = read_frame(await ws.receive_text())
+            except (ValueError, KeyError, TypeError, AttributeError):
+                await ws.close(1003)
+                return
+            state = coach.add(t, points)
+            rep = state["rep"]
+            if rep:
+                state["rep"] = {**rep.row(), "cue": cues.choose(rep)}
+            await ws.send_json({"t": t, **state})
+    except WebSocketDisconnect:
+        pass
+
+
+@app.get("/api/info")
+def info() -> dict:
+    return {"languages": LANGUAGES, "lines": LINES, "voice": bool(voice.key), "sample": SAMPLE.exists()}
+
+
+@app.get("/voice/{language}/{key}.wav")
+async def speak(language: str, key: str):
+    if not voice.key:
+        return JSONResponse({"error": "No Sarvam key yet. Add SARVAM_API_KEY to .env."}, 503)
+    try:
+        return FileResponse(await voice.line(language, key), media_type="audio/wav")
+    except KeyError:
+        return JSONResponse({"error": "No such line."}, 404)
+    except VoiceError as e:
+        return JSONResponse({"error": str(e)}, 502)
+
+
+@app.get("/sample")
+def sample() -> FileResponse:
+    return FileResponse(SAMPLE, media_type="video/mp4")
+
+
+@app.middleware("http")
+async def headers(request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    if not request.url.path.startswith(("/vendor", "/fonts", "/voice")):
+        response.headers["Cache-Control"] = "no-cache"
+    return response
+
+
+app.mount("/", StaticFiles(directory=ROOT / "web", html=True), name="web")

@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agla Rep: squat coaching while the video plays</title>
+<meta name="description" content="Upload a squat video. As it plays, every rep is judged and the fix is spoken before the next one.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="style.css">
+<body>
+<header>
+  <a class="name" href="./">Agla Rep</a>
+  <label class="lang">Coach speaks <select id="lang"></select></label>
+</header>
+
+<main>
+  <section class="floor" aria-label="Your video">
+    <div class="screen" id="screen">
+      <video id="video" playsinline muted preload="auto" hidden></video>
+      <canvas id="overlay" hidden></canvas>
+      <label class="drop" id="drop">
+        <input type="file" id="file" accept="video/*">
+        <strong>Choose a squat video</strong>
+        <span>or drop it here. It stays on this computer.</span>
+      </label>
+      <button class="go" id="go" hidden></button>
+    </div>
+    <div class="controls" id="controls" hidden>
+      <button id="pause">Pause</button>
+      <button id="again">Start over</button>
+      <button id="other">Other video</button>
+      <progress id="progress" max="1" value="0" aria-label="Video progress"></progress>
+    </div>
+    <ul class="checks" id="checks" aria-label="What this camera angle can show"></ul>
+    <p class="note" id="note" role="status"></p>
+  </section>
+
+  <section class="gauge" aria-hidden="true">
+    <svg id="gauge" viewBox="0 0 120 600" preserveAspectRatio="xMidYMid meet"></svg>
+  </section>
+
+  <section class="coach">
+    <div class="call" id="call" aria-live="assertive">
+      <h1 id="say">Every rep gets a call before the next one starts.</h1>
+      <p id="why">Film from the side to check depth and back. Film from the front, feet in frame, to check knees.</p>
+      <button id="sample" class="plain" hidden>Try the sample video</button>
+    </div>
+    <ol class="reps" id="reps" aria-label="Reps so far"></ol>
+  </section>
+</main>
+<script src="vendor/pose/pose.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>

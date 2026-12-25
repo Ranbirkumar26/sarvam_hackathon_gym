@@ -1,4 +1,55 @@
-# Adaptive RL Gym Coach
+# Agla Rep
+
+A squat coach that talks between reps. Upload a video of your set and press play. Each rep is judged while the video plays, and a Sarvam voice tells you the one thing to fix, in Hindi or English, before the next rep starts.
+
+![Sketch of the main screen](docs/main-screen-sketch.png)
+
+## Run it
+
+```bash
+git clone https://github.com/Ranbirkumar26/sarvam_hackathon_gym.git
+cd sarvam_hackathon_gym
+./start.sh
+```
+
+Open http://localhost:8001. The first run creates `.env`; put your Sarvam API key there and restart. Without a key the browser's own voice speaks instead.
+
+Film from the side to have your back checked, or from the front to have your knees checked. Keep shoulders, hips and knees in frame, and stand up fully between reps.
+
+## What it checks
+
+| Fault | Camera angle | How it decides |
+|---|---|---|
+| Not deep enough | any | thighs stop more than about 9 degrees above level |
+| Dropping too fast | any | under 0.45 s on the way down |
+| Slowing down, then spent | any | standing up takes 1.5 times, then 2 times, as long as in the first three reps |
+| Leaning forward | side | back tips 22 degrees or more past the shins |
+| Hips rising first | side | back tips 12 degrees further on the way up |
+| Knees caving in | front, feet visible | knee gap under 80% of foot gap |
+
+The screen lists which checks the camera angle allows. If the computer misses too many frames of a rep, the rep is counted but not judged.
+
+## How it works
+
+```text
+video in the browser -> MediaPipe pose -> 8 joints per frame -> WebSocket /live
+  -> live/engine.py judges the rep on the frame you stand up (no looking ahead)
+  -> live/cues.py picks one fix -> live/voice.py speaks it with Sarvam text to speech
+```
+
+The video stays on your computer. Only the fixed coaching lines go to Sarvam, and each is generated once and cached.
+
+## What has been tested
+
+- All 19 reps in the bundled real video are found, with no false faults.
+- That lifter's reps are clean, so each fault is tested on simulated squats. The limits still need checking on real bad reps.
+- Run the tests: `.venv-live/bin/pip install pytest && .venv-live/bin/python -m pytest tests/test_live.py`
+
+The live coach uses fixed rules. The reinforcement learning work below is the earlier version, which gives its feedback after the whole video is processed.
+
+---
+
+# Earlier version: Adaptive RL Gym Coach
 
 Squat-only submission MVP for a reinforcement-learning gym coach. The app extracts pose landmarks, derives biomechanics features per rep, estimates fatigue and injury risk, chooses a coaching action, and explains the correction.
 
@@ -29,8 +80,8 @@ Core data contracts:
 ## Quick start from GitHub
 
 ```bash
-git clone https://github.com/Ranbirkumar26/reinforcement_learning_adaptive_gymTrainer.git
-cd reinforcement_learning_adaptive_gymTrainer
+git clone https://github.com/Ranbirkumar26/sarvam_hackathon_gym.git
+cd sarvam_hackathon_gym
 python3.11 -m venv .venv
 . .venv/bin/activate
 pip install --upgrade pip

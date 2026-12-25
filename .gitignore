@@ -19,3 +19,7 @@ Adaptive_RL_Gym_Coach_Submission.zip
 node_modules
 node_modules/
 .playwright-cli/
+
+.env
+.venv-live/
+data/voice/
