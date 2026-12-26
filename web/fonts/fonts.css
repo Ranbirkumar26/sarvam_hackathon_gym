@@ -18,3 +18,15 @@
 @font-face{font-family:Hind;font-weight:400;font-display:swap;src:url(hind-vadodara-gujarati-400-normal.woff2) format("woff2");unicode-range:U+0A80-0AFF}
 @font-face{font-family:Hind;font-weight:600;font-display:swap;src:url(hind-vadodara-gujarati-600-normal.woff2) format("woff2");unicode-range:U+0A80-0AFF}
 @font-face{font-family:Khand;font-weight:700;font-display:swap;src:url(hind-vadodara-gujarati-700-normal.woff2) format("woff2");unicode-range:U+0A80-0AFF}
+@font-face{font-family:Hind;font-weight:400;font-display:swap;src:url(anek-kannada-400-normal.woff2) format("woff2");unicode-range:U+0C80-0CFF}
+@font-face{font-family:Hind;font-weight:600;font-display:swap;src:url(anek-kannada-600-normal.woff2) format("woff2");unicode-range:U+0C80-0CFF}
+@font-face{font-family:Khand;font-weight:700;font-display:swap;src:url(anek-kannada-700-normal.woff2) format("woff2");unicode-range:U+0C80-0CFF}
+@font-face{font-family:Hind;font-weight:400;font-display:swap;src:url(anek-malayalam-400-normal.woff2) format("woff2");unicode-range:U+0D00-0D7F}
+@font-face{font-family:Hind;font-weight:600;font-display:swap;src:url(anek-malayalam-600-normal.woff2) format("woff2");unicode-range:U+0D00-0D7F}
+@font-face{font-family:Khand;font-weight:700;font-display:swap;src:url(anek-malayalam-700-normal.woff2) format("woff2");unicode-range:U+0D00-0D7F}
+@font-face{font-family:Hind;font-weight:400;font-display:swap;src:url(anek-gurmukhi-400-normal.woff2) format("woff2");unicode-range:U+0A00-0A7F}
+@font-face{font-family:Hind;font-weight:600;font-display:swap;src:url(anek-gurmukhi-600-normal.woff2) format("woff2");unicode-range:U+0A00-0A7F}
+@font-face{font-family:Khand;font-weight:700;font-display:swap;src:url(anek-gurmukhi-700-normal.woff2) format("woff2");unicode-range:U+0A00-0A7F}
+@font-face{font-family:Hind;font-weight:400;font-display:swap;src:url(anek-odia-400-normal.woff2) format("woff2");unicode-range:U+0B00-0B7F}
+@font-face{font-family:Hind;font-weight:600;font-display:swap;src:url(anek-odia-600-normal.woff2) format("woff2");unicode-range:U+0B00-0B7F}
+@font-face{font-family:Khand;font-weight:700;font-display:swap;src:url(anek-odia-700-normal.woff2) format("woff2");unicode-range:U+0B00-0B7F}

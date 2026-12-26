@@ -488,7 +488,7 @@ def test_video_that_opens_mid_squat_and_a_cut_in_the_middle():
 
 def test_every_cue_exists_in_every_language():
     facts = dict(above=1, up=1, down=1, lean=1, knees=1, slower=1, done=1, target=1, rpe=1)
-    assert len(LANGUAGES) == 7
+    assert len(LANGUAGES) == 11
     for exercise in EXERCISES:
         for level in LEVELS:
             ready = set(clips_for(exercise, level))
@@ -511,7 +511,8 @@ def test_every_cue_exists_in_every_language():
 
 
 SCRIPTS = {"en-IN": (0x41, 0x7A), "hi-IN": (0x900, 0x97F), "mr-IN": (0x900, 0x97F), "bn-IN": (0x980, 0x9FF),
-           "gu-IN": (0xA80, 0xAFF), "ta-IN": (0xB80, 0xBFF), "te-IN": (0xC00, 0xC7F)}
+           "gu-IN": (0xA80, 0xAFF), "ta-IN": (0xB80, 0xBFF), "te-IN": (0xC00, 0xC7F),
+           "kn-IN": (0xC80, 0xCFF), "ml-IN": (0xD00, 0xD7F), "pa-IN": (0xA00, 0xA7F), "od-IN": (0xB00, 0xB7F)}
 
 
 def test_each_language_uses_its_own_script_and_placeholders():
@@ -533,7 +534,7 @@ def test_every_line_has_a_tone_and_every_language_a_native_voice():
     for how, style, hard in TONES.values():
         assert .5 <= how["pace"] <= 2 and -.5 <= how["pitch"] <= .5 and .1 <= how["loudness"] <= 2.5 and 0 <= hard <= 1
     assert set(VOICES) == set(LANGUAGES)
-    assert all(v.split("_")[1] == lang[:2] for lang, names in VOICES.items() for styles in names.values() for v in styles.values())
+    assert all(v.split("_")[1] == lang[:2].replace("od", "or") for lang, names in VOICES.items() for styles in names.values() for v in styles.values())
 
 
 def test_socket_calls_reps_as_frames_arrive():

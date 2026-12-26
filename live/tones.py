@@ -49,6 +49,10 @@ VOICES = {
     "ta-IN": {"Aravind": _voice("aravind_ta_ads", stern="aravind_ta_suspense", calm="aravind_ta_suspense"),
               "Arun": _voice("arun_ta_customer"), "Nila": _voice("nila_ta_customer")},
     "gu-IN": {"Bhavik": _voice("bhavik_gu_conversation"), "Pooja": _voice("pooja_gu_conversational")},
+    "kn-IN": {"Chetan": _voice("chetan_kn_conversation"), "Chaitra": _voice("chaitra_kn_conversation")},
+    "ml-IN": {"Midhun": _voice("midhun_ml_companion"), "Nimisha": _voice("nimisha_ml_companion")},
+    "pa-IN": {"Anand": _voice("anand_pa_conversation"), "Harpreet": _voice("harpreet_pa_narration")},
+    "od-IN": {"Niranjan": _voice("niranjan_or_companion"), "Rashmita": _voice("rashmita_or_companion")},  # voices say "or"
 }
 
 

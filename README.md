@@ -3,7 +3,7 @@
 A gym coach that talks between reps. Upload a video of your set and press play. Each rep is judged while the video plays, and a Sarvam voice tells you the one thing to fix before the next rep starts.
 
 - Exercises: squat, shoulder press, bench press
-- Languages: English, Hindi, Bengali, Marathi, Telugu, Tamil, Gujarati
+- Languages: English, Hindi, Bengali, Marathi, Telugu, Tamil, Gujarati, Kannada, Malayalam, Punjabi, Odia
 
 ![Sketch of the main screen](docs/main-screen-sketch.png)
 
@@ -27,7 +27,7 @@ Press **Use the camera** and put the phone or laptop where it can see your whole
 
 | Product | Job |
 | --- | --- |
-| Text to speech | The coach's voice, with a tone for each situation |
+| Bulbul (text to speech) | The coach's voice, with a tone for each situation |
 | Saaras | Hears you between sets, in English, Hindi or a mix |
 | Sarvam 105B, on Token Factory | Answers questions, using what the camera measured |
 | Prism | A second check for emergencies beside the fixed rules, by probability |

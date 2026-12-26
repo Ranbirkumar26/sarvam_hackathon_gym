@@ -13,7 +13,7 @@ from .tones import strain
 
 EXERCISES = {"squat": "Squat", "press": "Shoulder press", "bench": "Bench press"}
 LEVELS = {"calm": "Calm", "strict": "Strict", "savage": "Savage"}  # how it scolds
-_ORDER = ("en-IN", "hi-IN", "bn-IN", "mr-IN", "te-IN", "ta-IN", "gu-IN")
+_ORDER = ("en-IN", "hi-IN", "bn-IN", "mr-IN", "te-IN", "ta-IN", "gu-IN", "kn-IN", "ml-IN", "pa-IN", "od-IN")
 _FILES = {code: json.loads((Path(__file__).parent / "languages" / f"{code}.json").read_text(encoding="utf-8"))
           for code in _ORDER}
 LANGUAGES = {code: words["name"] for code, words in _FILES.items()}
