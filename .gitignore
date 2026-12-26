@@ -23,6 +23,8 @@ node_modules/
 .env
 .venv-live/
 data/voice/
+data/week.json
+data/week.new
 
 film/node_modules/
 film/package-lock.json

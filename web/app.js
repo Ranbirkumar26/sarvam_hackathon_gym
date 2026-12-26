@@ -322,7 +322,7 @@ function summary() {
   const [worst] = Object.entries(count).sort((a, b) => b[1] - a[1]);
   const last = worst && reps.findLast(r => r.cue.issue === worst[0]);
   const clean = reps.filter(r => r.counted && r.sure && !r.cue.issue).length;
-  remember({ lift, weight: weight(), source, done: verdict.done, bad: verdict.bad, target: target(), rpe: verdict.rpe });
+  remember({ lift, weight: weight(), source, done: verdict.done, bad: verdict.bad, target: target(), rpe: verdict.rpe }); showWeek();
   lastSet = { lift, done: verdict.done, target: target(), rpe: verdict.rpe, faults: count };
   const spoken = verdict.silent ? Promise.resolve() : speak(verdict, true);
   if (cam) afterSet(spoken);
@@ -405,7 +405,7 @@ function gauge(depth) {
 const now = () => (performance.now() - (cam?.began ?? 0)) / 1000;
 
 async function openCamera() {
-  wake(); stop();
+  hangUp(""); wake(); stop();
   const media = navigator.mediaDevices;
   if (!media?.getUserMedia) return note("The camera only works on a secure page: https, or localhost on this computer.", true);
   $("cam").disabled = true;
@@ -586,7 +586,7 @@ async function logSet() {
     remember({ lift: got.lift, weight: got.weight || 0, source: `said ${Date.now()}`, done: got.reps, target: got.reps, bad: 0, rpe });
     lastSet = { lift: got.lift, done: got.reps, target: got.reps, rpe, faults: {} };
     $("hearing").textContent = `Logged: ${info.exercises[got.lift]}, ${got.weight ? `${got.weight} kg, ` : ""}${got.reps} reps${got.effort ? `, effort ${got.effort}` : ""}.`;
-    suggest();
+    suggest(); showWeek();
   } catch (e) { $("hearing").textContent = e.message || "That didn't work. Tap to try again."; }
 }
 
@@ -641,12 +641,13 @@ async function heard(text, said, aloud) {
   asking = false;
   $("hearing").textContent = "Thinking…";
   const r = await fetch("api/talk", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
-    text, history: history_.slice(0, -1), goal: $("goal").value, food: $("food").value, last: lastSet, plan: myPlan }) });
+    text, history: history_.slice(0, -1), goal: $("goal").value, food: $("food").value, last: lastSet, plan: myPlan, coach: lang }) });
   const answer = await r.json();
   if (!r.ok) throw new Error(answer.error);
   if (answer.level === "sos") return ring("asked");
   if (active()) return;
   const li = bubble("coach", answer.reply, answer.level === "none" ? "" : answer.level, answer.language);
+  if (answer.also) li.append(Object.assign(document.createElement("p"), { textContent: answer.also, lang: answer.also_language.slice(0, 2) }));
   if (answer.level === "red") {
     offering = true;
     const b = Object.assign(document.createElement("button"), { className: "act", textContent: "Alert my contact", onclick: message });
@@ -657,6 +658,80 @@ async function heard(text, said, aloud) {
   if (!aloud && !cam) return;
   await sayLine(withVoice(answer.sound, answer.language), answer.reply, answer.language);
   if (aloud) await listenNow();
+}
+
+/* The week so far, counted by the server from the sets kept in this browser. */
+let week = null;
+async function showWeek() {
+  const all = sets();
+  try {
+    const r = await fetch("api/my-week", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sets: all }) });
+    if (!r.ok) return;
+    week = await r.json();
+  } catch { return; }
+  const w = week.this_week;
+  $("weekText").textContent = w.sets ? `This week: ${w.sets} ${w.sets === 1 ? "set" : "sets"} on ${w.training_days} ${w.training_days === 1 ? "day" : "days"}, ${w.reps} reps, ${w.clean_percent}% clean. ${week.next_step}` : "";
+  $("checkin").hidden = !info.checkin;
+  $("week").hidden = !w.sets && !info.checkin;
+  if (info.report && $("pin").value) fetch("api/week", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pin: $("pin").value, sets: all }) }).catch(() => {});
+}
+
+/* The weekly check-in: a real conversation, run by Sarvam Voice Agents. */
+let talking = null;
+async function hangUp(text = "Check-in over.") {
+  const old = talking;
+  if (!old) return;
+  talking = null; clearTimeout(old.limit);
+  $("checkin").textContent = "Start my weekly check-in"; $("mic").disabled = $("log").disabled = false;
+  $("hearing").textContent = text;
+  try { await old.agent?.stop(); } catch { /* already closed */ }
+}
+
+async function checkIn() {
+  if (talking) return hangUp();
+  if (active() || cam?.on) return;
+  wake(); silence(); ears?.stop();
+  const mine = talking = { limit: setTimeout(() => mine === talking && hangUp("That's all the time for this check-in."), info.checkin * 1000) };
+  $("checkin").textContent = "End the check-in"; $("mic").disabled = $("log").disabled = true;
+  $("hearing").textContent = "Calling the coach…";
+  try {
+    await showWeek();
+    const { ConversationAgent, BrowserAudioInterface, InteractionType } = await import("./vendor/agents/agents.js");
+    if (mine !== talking) return;
+    mine.agent = new ConversationAgent({
+      apiKey: "kept-on-the-server", baseUrl: new URL("api/agent/", location.href).href, platform: "browser", audioInterface: new BrowserAudioInterface(),
+      config: { org_id: "-", workspace_id: "-", app_id: "-", user_identifier_type: "custom", user_identifier: "visitor", interaction_type: InteractionType.CALL,
+        input_sample_rate: 16000, output_sample_rate: 16000, agent_variables: { week: week?.spoken || "No sets recorded this week." } },
+      transcriptCallback: async m => {
+        const text = (m.content ?? m.text ?? "").trim();
+        if (!text || mine !== talking) return;
+        if (m.role !== "user") return void bubble("coach", text);
+        bubble("me", text);
+        const r = await fetch("api/level", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }) });
+        const { level } = await r.json();
+        if (["sos", "red", "care"].includes(level) && mine === talking) {     // the fixed rules take over from the agent
+          await hangUp(""); $("chat").lastElementChild?.remove(); history_.pop();
+          await heard(text, { level }, true);
+        }
+      },
+      endCallback: async () => { if (mine === talking) hangUp(); },
+    });
+    await mine.agent.start();
+    if (!await mine.agent.waitForConnect(12)) throw new Error("The check-in didn't connect. Try again.");
+    if (mine === talking) $("hearing").textContent = "You're talking to the coach. Just speak.";
+  } catch (e) {
+    let text = e.message || "";
+    try { text = JSON.parse(text.slice(text.indexOf("{"))).error || text; } catch { /* plain words */ }
+    if (mine === talking) hangUp(e.name === "NotAllowedError" ? "The microphone is blocked. Allow it in the address bar." : text || "The check-in didn't start. Try again.");
+  }
+}
+
+function showHow() {
+  $("how").hidden = !info.how.length;
+  if (!info.how.length) return;
+  $("howLang").replaceChildren(...info.how.map(code => new Option(info.languages[code], code)));
+  const pick = () => { $("howVideo").src = `how/${$("howLang").value}.mp4`; };
+  $("howLang").value = info.how.includes(lang) ? lang : info.how[0]; pick(); $("howLang").onchange = pick;
 }
 
 async function message() { offering = false; $("hearing").textContent = "Telling your contact…"; $("hearing").textContent = outcome(await tell("symptoms")); }
@@ -674,6 +749,7 @@ $("type").onsubmit = async e => {
   try { await heard(text, null, false); } catch (x) { $("hearing").textContent = x.message || "That didn't work. Try again."; }
 };
 $("log").onclick = logSet;
+$("checkin").onclick = checkIn;
 $("planFile").onchange = e => { readPlan(e.target.files[0]); e.target.value = ""; };
 $("alarmOkay").onclick = okay;
 $("alarmHelp").onclick = () => ring();
@@ -725,15 +801,17 @@ $("forget").onclick = () => { forget(); suggest(); };
 $("setup").onsubmit = e => e.preventDefault();
 $("feel").append(...[5, 6, 7, 8, 9, 10].map(n => Object.assign(document.createElement("button"), { textContent: n, onclick: () => felt(n) })));
 const kept = store.get("language"); if (info.languages[kept]) $("lang").value = lang = kept;
-setUp(info.safety, () => ears, () => { if (cam && !cam.on) $("hearing").textContent = "Tap the button when you want to talk."; });
+setUp(info.safety, () => { hangUp(""); return ears; }, () => { if (cam && !cam.on) $("hearing").textContent = "Tap the button when you want to talk."; });
 for (const id of ["goal", "food"]) { $(id).value = store.get(`my ${id}`) || ""; $(id).onchange = () => store.set(`my ${id}`, $(id).value); }
 $("place").value = store.get("alert place") || ""; $("place").onchange = () => store.set("alert place", $("place").value.trim());
-$("pin").value = store.get("alert pin") || ""; $("pin").onchange = () => store.set("alert pin", $("pin").value);
-$("pinRow").hidden = $("testAlert").hidden = !info.alerts.length;
+$("pin").value = store.get("alert pin") || ""; $("pin").onchange = () => { store.set("alert pin", $("pin").value); showWeek(); };
+$("pinRow").hidden = !info.alerts.length && !info.report; $("testAlert").hidden = !info.alerts.length;
 $("contact").textContent = info.alerts.length ? `Alerts go to one contact by ${info.alerts.join(" and ")}. Enter the PIN to link this device. Without it, the siren still sounds but no message is sent.`
   : "No contact is set up on this copy of the app. The siren still sounds, and you'll see the message a contact would get.";
 $("testAlert").onclick = async () => { $("contact").textContent = "Sending…"; $("contact").textContent = outcome(await tell("test")); };
 $("talk").hidden = false;
 showPlan();
+showHow();
 reset();
 suggest();
+showWeek();

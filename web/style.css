@@ -55,6 +55,9 @@ main { display: grid; grid-template-columns: minmax(0, 1.55fr) clamp(5.5rem, 8vw
 #planBox { background: #fff; border-radius: 6px; padding: .75rem 1rem; margin-bottom: .5rem; } #planBox ul { list-style: none; padding: 0; margin: .4rem 0; }
 #planBox li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem .75rem; padding: .3rem 0; border-top: 1px solid var(--line); }
 #planBox button { background: none; border: 0; color: var(--blue); text-decoration: underline; cursor: pointer; font: inherit; padding: .2rem 0; }
+.week { background: #fff; border-radius: 6px; padding: .75rem 1rem; margin-bottom: .5rem; } .week p { margin: 0 0 .5rem; } .week p:empty { display: none; }
+#chat li p { margin: .4rem 0 0; }
+#howVideo { display: block; width: min(100%, 48rem); border-radius: 6px; background: var(--ink); }
 #type { display: flex; flex: 1; min-width: 14rem; } #typed { flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: 4px 0 0 4px; padding: .5rem .7rem; background: var(--sheet); }
 #type button { border: 1px solid var(--line); border-left: 0; border-radius: 0 4px 4px 0; background: var(--sheet); padding: 0 .9rem; cursor: pointer; }
 #hearing { color: var(--soft); font-size: .9375rem; }

@@ -9,13 +9,15 @@ import secrets
 import time
 from collections import OrderedDict, defaultdict, deque
 from contextlib import asynccontextmanager
+from dataclasses import replace
 
 from fastapi import FastAPI, Query, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import notes, safety, talk
+from . import notes, safety, talk, week
 from .alert import REASONS, Alerts
+from .checkin import LONGEST, CheckIn
 from .cues import EXERCISES, LANGUAGES, LEVELS, LINES, Cues, clips_for
 from .engine import LiveCoach, Point
 from .memory import Past, plan
@@ -47,6 +49,8 @@ async def starting(_: FastAPI):
 app = FastAPI(title="Agla Rep", docs_url=None, redoc_url=None, lifespan=starting)
 voice = Voice()
 alerts = Alerts()
+checkin = CheckIn()
+log = week.Log(ROOT / "data")
 MAX_SOUND = 1_100_000      # bytes: 30 seconds of 16 kHz speech, which is Sarvam's limit, and a little more
 replies: OrderedDict[str, tuple[str, str]] = OrderedDict()   # what the coach just said, waiting to be spoken
 
@@ -75,6 +79,8 @@ class Limit:
 
 limit = Limit(int(os.environ.get("MAX_TALKS_PER_HOUR") or 60), int(os.environ.get("MAX_TALKS_PER_DAY") or 600))
 
+calls = Limit(int(os.environ.get("MAX_CALLS_PER_HOUR") or 3), int(os.environ.get("MAX_CALLS_PER_DAY") or 20))   # voice check-ins
+
 
 def visitor(request: Request) -> str:
     """Behind a host's proxy, set TRUST_PROXY to the header it writes the visitor's address in, like cf-connecting-ip
@@ -91,6 +97,8 @@ def refuse(status: int, text: str) -> JSONResponse:
 def ours(headers) -> bool:
     """A page on another site must not be able to use this app through the visitor's browser."""
     origin = headers.get("origin")
+    if headers.get("sec-fetch-site", "same-origin") not in ("same-origin", "none"):
+        return False
     return not origin or origin.split("://")[-1] == headers.get("host")
 
 
@@ -103,8 +111,8 @@ async def read_body(request: Request, most: int) -> bytes | None:
     return bytes(data)
 
 
-async def read_json(request: Request) -> dict | None:
-    raw = await read_body(request, 16000)
+async def read_json(request: Request, most: int = 16000) -> dict | None:
+    raw = await read_body(request, most)
     try:
         body = json.loads(raw) if raw else None
     except (ValueError, RecursionError):
@@ -209,9 +217,45 @@ async def converse(request: Request):
     if not ours(request.headers):
         return refuse(403, "Use the app's own page.")
     try:
-        turn = talk.Turn.read(await read_json(request) or {})
+        body = await read_json(request) or {}
+        turn = talk.Turn.read(body)
     except (ValueError, KeyError, TypeError, OverflowError):
         return refuse(422, "That isn't something I can answer.")
+    theirs = notes.written_in(turn.text, str(body.get("coach") or ""))
+    if theirs and not talk.first(turn.text, "en-IN"):
+        return await converse_in(theirs, turn, request)
+    return await answer_to(turn, request)
+
+
+async def converse_in(theirs: str, turn: talk.Turn, request: Request):
+    """Another Indian language. Mayura turns it into English first, so every safety rule and check reads it too."""
+    if problem := paid(request, True, ""):
+        return problem
+    english = await notes.translate(voice, turn.text, theirs, "en-IN")
+    if not english:
+        return refuse(502, "I couldn't translate that. Try again, or use English or Hindi.")
+    answer = await answer_to(replace(turn, text=english[:talk.MAX_TEXT], language="en-IN"), request)
+    if isinstance(answer, JSONResponse):
+        return answer
+    reply = await notes.translate(voice, answer["reply"], "en-IN", theirs)
+    if answer["key"]:          # a safety line stays word for word. The translation is only added under it
+        return answer | {"also": reply, "also_language": theirs}
+    if not reply:
+        return answer
+    replies.pop(answer["sound"].removeprefix("said/").removesuffix(".wav"), None)
+    return answer | {"reply": reply, "language": theirs, "sound": waiting_line(theirs, reply)}
+
+
+def waiting_line(language: str, text: str) -> str:
+    """Keeps a reply until the page asks to hear it, once."""
+    ticket = secrets.token_urlsafe(16)
+    replies[ticket] = (language, text)
+    while len(replies) > 200:
+        replies.popitem(last=False)
+    return f"said/{ticket}.wav"
+
+
+async def answer_to(turn: talk.Turn, request: Request):
     language = turn.language or safety.speech_language(turn.text)
     answer = talk.first(turn.text, language)      # the rules answer first, and need no key and no limit
     if not answer:
@@ -244,11 +288,7 @@ async def converse(request: Request):
     if answer["key"]:
         answer["sound"] = f"safety/{language}/{answer['key']}.wav"
     else:
-        ticket = secrets.token_urlsafe(16)
-        replies[ticket] = (language, answer["reply"])
-        while len(replies) > 200:
-            replies.popitem(last=False)
-        answer["sound"] = f"said/{ticket}.wav"
+        answer["sound"] = waiting_line(language, answer["reply"])
     return answer
 
 
@@ -312,6 +352,68 @@ async def safety_line(language: str, key: str, name: str = Query("", alias="voic
         return refuse(502, str(e))
 
 
+@app.post("/api/my-week")
+async def my_week(request: Request):
+    """The visitor's own week, counted from the sets their page sends. Nothing is kept."""
+    body = await read_json(request, 60000)
+    if not ours(request.headers) or not body:
+        return refuse(422, "That isn't a training log.")
+    try:
+        facts = week.report(week.tidy(body.get("sets"), time.time()), time.time())
+    except ValueError:
+        return refuse(422, "That isn't a training log.")
+    return facts | {"spoken": week.spoken(facts)}
+
+
+@app.post("/api/week")
+async def keep_week(request: Request):
+    """The owner's device sends its sets for the weekly report. Needs the PIN."""
+    body = await read_json(request, 60000)
+    if not ours(request.headers) or not body or not isinstance(body.get("pin"), str) or len(body["pin"]) > 100:
+        return refuse(422, "That isn't a training log.")
+    try:
+        return {"kept": True} if log.keep(body["pin"], body.get("sets")) else refuse(403, "This device isn't linked.")
+    except ValueError:
+        return refuse(422, "That isn't a training log.")
+
+
+@app.get("/api/week")
+def weekly_report(request: Request):
+    """For the Cowork agent that emails the report. Needs REPORT_TOKEN."""
+    given = request.headers.get("authorization", "").removeprefix("Bearer ").strip() or request.headers.get("x-api-key", "")
+    facts = log.read(given[:200])
+    return facts or refuse(401, "A report key is needed.")
+
+
+@app.post("/api/level")
+async def how_serious(request: Request):
+    """The safety rules, for what is said during a voice check-in."""
+    body = await read_json(request)
+    if not ours(request.headers) or not body or not isinstance(body.get("text"), str):
+        return refuse(422, "That isn't text.")
+    return {"level": safety.level(body["text"][:500])}
+
+
+@app.get("/api/agent/orgs/{org}/workspaces/{workspace}/apps/{agent}/url")
+async def agent_link(request: Request, org: str, workspace: str, agent: str):
+    """The Voice Agents SDK asks here instead of Sarvam. The ids and the key it sends are ignored: ours are used."""
+    if not ours(request.headers):
+        return refuse(403, "Use the app's own page.")
+    if not checkin.on:
+        return refuse(503, "The check-in isn't set up on this copy of the app.")
+    if not calls.take(visitor(request)):
+        return refuse(429, "That's enough check-ins for now. Try again later.")
+    try:
+        return await checkin.link()
+    except VoiceError as e:
+        return refuse(502, str(e))
+
+
+def dubbed() -> list[str]:
+    """The languages the "how it works" video has been dubbed into, by scripts/dub.py."""
+    return [code for code in LANGUAGES if (ROOT / "web" / "how" / f"{code}.mp4").is_file()]
+
+
 @app.post("/api/alert")
 async def raise_alarm(request: Request):
     """Tells the opted-in contact. Without this device's PIN it only shows what would be sent."""
@@ -335,7 +437,8 @@ def info() -> dict:
             "exercises": EXERCISES, "levels": LEVELS, "voices": {lang: list(names) for lang, names in VOICES.items()},
             "clips": {key: {level: clips_for(key, level) for level in LEVELS} for key in EXERCISES},
             "tones": {key: how for key, (how, _, _) in TONES.items()}, "strain": {key: s for key, (_, _, s) in TONES.items()},
-            "flat": voice.flat, "alerts": alerts.ways, "safety": safety.FIXED}
+            "flat": voice.flat, "alerts": alerts.ways, "safety": safety.FIXED,
+            "report": log.on, "checkin": LONGEST if checkin.on else 0, "how": dubbed()}
 
 
 @app.get("/api/plan")

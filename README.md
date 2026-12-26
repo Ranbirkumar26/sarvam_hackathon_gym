@@ -13,7 +13,7 @@ A gym coach that talks between reps. Upload a video of your set and press play. 
 Press **Use the camera** and put the phone or laptop where it can see your whole body. It works in a phone's browser too, on a secure (https) page.
 
 - **Every rep is called live**, with the same coach as for videos. The set ends by itself when you stop.
-- **Between sets it listens.** It asks how hard the set felt, answers questions about the set from what it measured, and helps with training, food and recovery, in English, Hindi or a mix. It refuses other topics. Saaras hears, Sarvam 105B answers, Bulbul speaks.
+- **Between sets it listens.** It asks how hard the set felt, answers questions about the set from what it measured, and helps with training, food and recovery, in English, Hindi, a mix, or any language the coach speaks. It refuses other topics. Saaras hears, Sarvam 105B answers, Bulbul speaks.
 - **It watches for trouble** the whole time the camera is on: stuck under the weight for 6 seconds, a sudden fall, lying still, or dropping out of view. It asks "Are you okay?" and counts down from 10. A clear yes stops it. Anything else sounds a siren and messages your contact.
 
 | You mention | What happens |
@@ -31,9 +31,12 @@ Press **Use the camera** and put the phone or laptop where it can see your whole
 | Saaras | Hears you between sets, in English, Hindi or a mix |
 | Sarvam 105B, on Token Factory | Answers questions, using what the camera measured |
 | Prism | A second check for emergencies beside the fixed rules, by probability |
-| Mayura | Puts the emergency alert in your contact's language (`ALERT_LANGUAGE`) |
+| Mayura | Carries the chat in every language the coach speaks, so the safety rules read all of them. Also puts the emergency alert in your contact's language (`ALERT_LANGUAGE`) |
 | Dictate | "Bench, 60 kilos, 8 reps" becomes a logged set |
 | Document AI | Reads a photo of a training plan or diet chart, and sets up your next set from it |
+| Voice Agents | A spoken weekly check-in that knows your week. If you mention chest pain, the fixed rules cut in. Setup: [agent/check-in.md](agent/check-in.md) |
+| Cowork | An agent reads your week from the app and emails a report every Sunday. Setup: [cowork/README.md](cowork/README.md) |
+| Content Studio | Dubs the "how it works" video for the language picker: `scripts/dub.py` |
 
 These rules run before the language model and have fixed replies, so the model can't talk them down. See `live/safety.py`.
 
@@ -52,6 +55,10 @@ cd sarvam_hackathon_gym
 ```
 
 Open http://localhost:8001. The first run creates `.env`; put your Sarvam API key there and restart. Without a key the browser's own voice speaks instead.
+
+## Put it online
+
+Open [this link](https://render.com/deploy?repo=https://github.com/Ranbirkumar26/sarvam_hackathon_gym), sign in to Render and paste your Sarvam key when it asks. `render.yaml` holds the rest. Every push to `main` redeploys the app.
 
 ## What it checks
 

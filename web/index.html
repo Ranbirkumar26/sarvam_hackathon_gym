@@ -14,6 +14,12 @@
   <div class="lang"><label>Coach speaks <select id="lang"></select></label> <a href="voice.html">Test the voice</a></div>
 </header>
 
+<details class="safety" id="how" hidden>
+  <summary>See how it works</summary>
+  <p><label>Watch it in <select id="howLang"></select></label></p>
+  <video id="howVideo" controls playsinline preload="none"></video>
+</details>
+
 <form class="setup" id="setup">
   <label>Target reps <input type="number" id="target" min="1" max="50" value="8" inputmode="numeric"></label>
   <label>Weight <input type="number" id="weight" min="0" max="500" step="0.5" placeholder="none" inputmode="decimal"> kg</label>
@@ -79,7 +85,8 @@
         <label class="tool">Read my plan <input type="file" id="planFile" accept="image/jpeg,image/png,application/pdf"></label>
         <form id="type"><input id="typed" maxlength="300" autocomplete="off" aria-label="Type to the coach" placeholder="or type a question"><button>Send</button></form></div>
       <div id="planBox" hidden></div>
-      <p id="hearing" role="status">What you say is sent to Sarvam to be understood. Training, food and recovery only.</p>
+      <div class="week" id="week" hidden><p id="weekText"></p><button id="checkin" class="tool" hidden>Start my weekly check-in</button></div>
+      <p id="hearing" role="status">What you say is sent to Sarvam to be understood. Training, food and recovery only. Speak English, Hindi, or any language the coach speaks.</p>
     </section>
     <ol class="reps" id="reps" aria-label="Reps so far"></ol>
   </section>

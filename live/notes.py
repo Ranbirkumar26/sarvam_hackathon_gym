@@ -1,7 +1,7 @@
 """Four more Sarvam products, each with one job.
 
 Prism checks what someone says for an emergency, beside the fixed rules in safety.py.
-Mayura puts the emergency alert in the contact's own language.
+Mayura carries the conversation in every language the coach speaks, and puts the emergency alert in the contact's.
 Dictate turns "bench, 60 kilos, 8 reps, felt like an 8" into a logged set.
 Document AI reads a photo of a training plan or a diet chart.
 Anything they return is checked here before the app uses it.
@@ -49,16 +49,36 @@ async def prism(voice: Voice, text: str) -> tuple[str, bool | None]:
 CONTACT_LANGUAGES = ("bn-IN", "gu-IN", "hi-IN", "kn-IN", "ml-IN", "mr-IN", "od-IN", "pa-IN", "ta-IN", "te-IN")
 
 
+_SCRIPTS = {"bn-IN": "\u0980-\u09ff", "pa-IN": "\u0a00-\u0a7f", "gu-IN": "\u0a80-\u0aff", "od-IN": "\u0b00-\u0b7f", "ta-IN": "\u0b80-\u0bff",
+            "te-IN": "\u0c00-\u0c7f", "kn-IN": "\u0c80-\u0cff", "ml-IN": "\u0d00-\u0d7f"}
+
+
+def written_in(text: str, coach: str = "") -> str:
+    """The language of a message, from its script, when it isn't English or Hindi. "" if it is one of those.
+    Marathi shares Hindi's script, so it counts only when the coach is set to Marathi."""
+    counts = {code: len(re.findall(f"[{letters}]", text)) for code, letters in _SCRIPTS.items()}
+    code = max(counts, key=counts.get)
+    if counts[code] >= 3:
+        return code
+    return "mr-IN" if coach == "mr-IN" and re.search(r"[\u0900-\u097f]", text) else ""
+
+
+async def translate(voice: Voice, text: str, source: str, target: str) -> str:
+    """By Mayura. "" if it failed, so the caller decides what to do without it."""
+    try:
+        body = await asyncio.wait_for(voice._post("/translate", json={
+            "model": "mayura:v1", "input": text[:900], "source_language_code": source, "target_language_code": target,
+            "mode": "modern-colloquial", "numerals_format": "international"}), 10)
+        return re.sub(r"\s+", " ", str(body["translated_text"])).strip()
+    except (VoiceError, KeyError, TypeError, TimeoutError):
+        return ""
+
+
 async def alerts_in(voice: Voice, language: str, who: str) -> dict[str, str]:
     """Every alert in the contact's language, made when the app starts so an emergency never waits for a translation.
     One that lost the name or the 112 is dropped. The English always goes out too."""
     async def one(reason: str) -> tuple[str, str]:
-        try:
-            body = await voice._post("/translate", json={"model": "mayura:v1", "input": message(reason, who), "source_language_code": "en-IN",
-                                                         "target_language_code": language, "mode": "modern-colloquial", "numerals_format": "international"})
-            text = str(body["translated_text"]).strip()
-        except (VoiceError, KeyError, TypeError):
-            return reason, ""
+        text = await translate(voice, message(reason, who), "en-IN", language)
         return reason, text if ("112" in text) == ("112" in message(reason, who)) else ""
     if language not in CONTACT_LANGUAGES or not voice.key:
         return {}
