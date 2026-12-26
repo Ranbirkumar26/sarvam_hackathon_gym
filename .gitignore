@@ -23,3 +23,9 @@ node_modules/
 .env
 .venv-live/
 data/voice/
+
+film/node_modules/
+film/package-lock.json
+film/mix.wav
+film/poses.json
+film/*.mp4
