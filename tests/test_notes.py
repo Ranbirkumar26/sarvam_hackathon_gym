@@ -71,6 +71,23 @@ def test_prism_decides_what_is_off_topic(sarvam):
     assert ask("capital of France")["key"] == "off_topic"
 
 
+def test_a_set_nobody_did_is_never_described(sarvam):
+    c = TestClient(server.app)
+    ask = lambda t, **kw: c.post("/api/talk", json={"text": t, **kw}).json()  # noqa: E731
+    # What Sarvam 105B really answered with no set recorded
+    made_up = "Your last set was ten reps at ten kg. Your form looked solid but you need more hip mobility. Try ankle rocks and hip circles."
+    sarvam.say |= {"/v2/systemone": odds(0, 0), "/v2/chat/completions": chat(made_up)}
+    assert ask("How do I squat deeper?")["reply"] == "Try ankle rocks and hip circles."
+    sarvam.say["/v2/chat/completions"] = chat("Your last set was great.")
+    assert ask("how was my last set")["key"] == "no_set"
+    assert "no set has been recorded" in json.loads(sarvam.asked[-1].content)["messages"][0]["content"]
+    sarvam.say["/v2/chat/completions"] = chat("Tumhare last set mein bar upar nahi gaya. Chest up rakho.")
+    assert ask("squat kaise karu")["reply"] == "Chest up rakho."
+    sarvam.say["/v2/chat/completions"] = chat("Your last set was six of eight.")
+    last = {"lift": "squat", "done": 6, "target": 8, "rpe": 8, "faults": {}}
+    assert ask("how was it", last=last)["reply"] == "Your last set was six of eight."
+
+
 def test_prism_still_warns_when_the_chat_model_is_down(sarvam):
     sarvam.say |= {"/v2/systemone": odds(.92, .5), "/v2/chat/completions": 400}
     assert TestClient(server.app).post("/api/talk", json={"text": "strange weight on my ribs"}).json()["key"] == "red"

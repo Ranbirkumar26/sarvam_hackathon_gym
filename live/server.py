@@ -231,7 +231,10 @@ async def converse(request: Request):
                 said = talk.answer_in(body)
                 if gym and (said is None or talk.refused(said)):
                     said = talk.answer_in(await voice.think(talk.request(turn, language, limit=False)))
-                answer = talk.check(said, language, safety.level(turn.text))
+                honest = talk.without_guesses(said, turn.last is not None)
+                answer = talk.check(honest, language, safety.level(turn.text))
+                if answer["key"] == "trouble" and honest != said:     # it was all about a set that never happened
+                    answer = talk.fixed("no_set", language)
                 if answer["key"] == "trouble":
                     print("no usable answer:", str(body)[:400])
         except VoiceError as e:

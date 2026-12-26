@@ -40,6 +40,8 @@ FIXED = {
                             "Eat regular meals, and see a dietitian for exact numbers.",
                    "hi-IN": "इतना कम खाने की सलाह मैं नहीं दूँगा। इससे मांसपेशियाँ घटती हैं और तबीयत बिगड़ सकती है। "
                             "समय पर खाना खाओ, और सही मात्रा के लिए डाइटीशियन से मिलो।"},
+    "no_set": {"en-IN": "I haven't seen a set from you yet. Do one with the camera on, and then ask me.",
+               "hi-IN": "मैंने अभी तुम्हारा कोई सेट नहीं देखा। कैमरा ऑन करके एक सेट करो, फिर पूछो।"},
     "trouble": {"en-IN": "I couldn't think of an answer just now. Ask me again.",
                 "hi-IN": "अभी जवाब नहीं दे पाया। फिर से पूछो।"},
 }
