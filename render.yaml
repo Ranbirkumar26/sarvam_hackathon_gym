@@ -1,0 +1,27 @@
+# Hosts Agla Rep on Render and redeploys on every push to main.
+# Set it up once at https://render.com/deploy?repo=https://github.com/Ranbirkumar26/sarvam_hackathon_gym
+# Values marked "sync: false" are secrets. Render asks for them and they never go in this file.
+services:
+  - type: web
+    name: agla-rep
+    runtime: python
+    region: singapore
+    plan: free
+    branch: main
+    autoDeployTrigger: commit
+    buildCommand: pip install -r requirements-live.txt
+    startCommand: uvicorn live.server:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    buildFilter:
+      paths: ["live/**", "web/**", "requirements-live.txt", "render.yaml"]
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: TRUST_PROXY
+        value: cf-connecting-ip
+      - key: MAX_TALKS_PER_HOUR
+        value: 40
+      - key: MAX_TALKS_PER_DAY
+        value: 500
+      - key: SARVAM_API_KEY
+        sync: false

@@ -77,8 +77,10 @@ limit = Limit(int(os.environ.get("MAX_TALKS_PER_HOUR") or 60), int(os.environ.ge
 
 
 def visitor(request: Request) -> str:
-    """Behind a host's proxy, set TRUST_PROXY=1: the last address in the header is the one the proxy itself saw."""
-    seen = request.headers.get("x-forwarded-for", "") if os.environ.get("TRUST_PROXY") == "1" else ""
+    """Behind a host's proxy, set TRUST_PROXY to the header it writes the visitor's address in, like cf-connecting-ip
+    on Render. 1 means x-forwarded-for, where the last address is the one the proxy itself saw."""
+    header = os.environ.get("TRUST_PROXY", "")
+    seen = request.headers.get("x-forwarded-for" if header == "1" else header, "") if header else ""
     return seen.split(",")[-1].strip() or (request.client.host if request.client else "?")
 
 
@@ -320,6 +322,11 @@ async def raise_alarm(request: Request):
     if not isinstance(pin, str) or not isinstance(place, str) or len(pin) > 100 or len(place) > 200:
         return refuse(422, "That isn't an alert.")
     return await alerts.send(body["reason"], pin, place)
+
+
+@app.get("/health")
+def health() -> dict:
+    return {"ok": True}
 
 
 @app.get("/api/info")
