@@ -69,9 +69,9 @@ The video stays on your computer. Only the fixed coaching lines go to Sarvam, an
 
 ## What has been tested
 
-**Counting.** On 28 real clips of different people, counted by hand: 111 of 113 reps found, 2 extra (both while walking the bar out or racking it). On longer sets: 19 of 19 in the bundled video, 11 of 11 on a dumbbell bench set, 5 of 5 on a shoulder press machine.
+**Counting.** On 33 real clips of different people, counted by hand: 111 of 113 reps found, 2 extra (both while walking the bar out or racking it). On longer sets: 19 of 19 in the bundled video, 11 of 11 on a dumbbell bench set, 5 of 5 on a shoulder press machine.
 
-**Form.** On clips of good lifters, the only false call was on one of those extra reps. Half squats, very bent backs and squats well above level are caught. Milder faults are missed on purpose: some good lifters lean as far forward as some bad reps, so the coach only speaks when it is clear.
+**Form.** On clips of good lifters, there were two doubtful calls: one on one of those extra reps, and one "go lower" on a rep that was only just short. Half squats, very bent backs and squats well above level are caught. Milder faults are missed on purpose: some good lifters lean as far forward as some bad reps, so the coach only speaks when it is clear.
 
 **Failing.** It recognised both real failed squats and told the lifter to rest.
 
