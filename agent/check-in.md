@@ -1,6 +1,6 @@
 # The check-in agent, for Sarvam Voice Agents
 
-Create it at platform.sarvam.ai: **Voice Agents > Agents > Create from Scratch**. Name it `Agla Rep check-in`.
+Create it from dashboard.sarvam.ai: **Voice Agents > Agents > Create from scratch**. Name it `Agla Rep check-in`.
 
 **Variable:** add one called `week`, type text, default `No sets recorded this week.` The app fills it with the lifter's numbers when a call starts.
 
@@ -34,4 +34,4 @@ Rules:
 
 **Settings:** starting language Hindi, language switching on, allowed languages all, longest call 4 minutes.
 
-Then put the three IDs from the agent's address and a Voice Agents key in `.env` (`SARVAM_AGENT_ORG`, `SARVAM_AGENT_WORKSPACE`, `SARVAM_AGENT_APP`, and `SARVAM_AGENT_KEY` if it differs from `SARVAM_API_KEY`).
+Commit a version, because the app can only reach a committed one. The three IDs are under **Deploy with code > Agents SDK**. Put them and a key in `.env` (`SARVAM_AGENT_ORG`, `SARVAM_AGENT_WORKSPACE`, `SARVAM_AGENT_APP`, and `SARVAM_AGENT_KEY` if it differs from `SARVAM_API_KEY`).
