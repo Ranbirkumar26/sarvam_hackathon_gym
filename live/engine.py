@@ -21,14 +21,18 @@ COUNTS = 0.50          # a rep has to pass this to count
 TRIED = 0.70           # got this low but not to COUNTS: an attempt that doesn't count
 DEEP_ENOUGH = 0.18     # thighs within about 10 degrees of level
 FAST_DOWN = 0.45       # seconds
-LEAN_OVER_SHIN = 12    # degrees the back may tip further than the shins. Filmed: -5 to -2 on good reps, 2 to 17 on bad
+LEAN_OVER_SHIN = 28    # degrees the back may tip further than the shins. Good lifters filmed: up to 26. Bad reps: 22 to 40
+LEAN_MORE = 12         # degrees further than in the first three reps: form giving way
 LEAN_ALONE = 55        # degrees, when the shins can't be seen
 HIPS_FIRST = 12        # degrees the back tips further while standing up
-CAVE = 0.80            # knee gap divided by ankle gap
+CAVE = 0.75            # knee gap divided by ankle gap
 LOST_AFTER = 1.0       # seconds without a pose before a rep in progress is dropped
 LOST_STANDING = 3.0    # the same, for someone who was standing
 BLIND = 0.25           # seconds between frames; a rep with a longer gap is counted, not judged
 SPARSE = 0.10          # seconds between frames; past this, times are uncertain by about one gap
+QUICKEST_UP = 0.25     # seconds; standing up faster than this is a tracking jump, not a rep
+STUCK = 6.0            # seconds; a lift that takes longer has failed, however it ended
+HIDDEN = 0.78          # side view: a back that looks this much shorter at the bottom is behind a plate
 MEMORY = 10.0          # seconds used to learn the person's standing height
 
 
@@ -49,6 +53,8 @@ class Rep:
     counted: bool = True
     slower: float = 1.0         # time to stand up, compared with the first three reps
     sure: bool = True           # False: too many frames were missed to judge it
+    seen: bool = True           # False: a plate hid too much of the body to judge form
+    failed: bool = False        # went down and didn't come back up
     slack: float = 0.0          # seconds the times may be off by, when frames are sparse
 
     def row(self) -> dict:
@@ -64,6 +70,7 @@ class _Frame:
     lean: float | None
     shin: float | None
     knees: float | None
+    torso: float = 0.0
 
 
 def _seen(p: Point, least: float = 0.5) -> bool:
@@ -90,7 +97,7 @@ def pace(rep: Rep, before: list[Rep], slack: float) -> None:
 def stuck_after(before: list[Rep], extra: float = 0.0) -> float:
     """Seconds into a lift after which the lifter is grinding, going by their own first reps."""
     early = [r.up for r in before if r.counted and r.sure][:3]
-    return max(1.3, 1.6 * median(early) + extra) if early else math.inf  # nothing to compare the first rep with
+    return max(1.3, 1.6 * median(early) + extra) if early else 2.5 + extra
 
 
 class LiveCoach:
@@ -102,6 +109,7 @@ class LiveCoach:
         self._recent: deque[tuple[float, float]] = deque(maxlen=3)
         self._widths: list[float] = []
         self._feet: list[bool] = []
+        self._torsos: deque[float] = deque(maxlen=60)   # while standing
         self._frames: list[_Frame] = []
         self._phase = "finding"
         self._last: float | None = None
@@ -129,7 +137,7 @@ class LiveCoach:
         """True once per lift, when it has taken much longer than usual and isn't finished."""
         if self._phase not in ("up", "down"):
             self._urged = False
-        if self._phase != "up" or self._urged:
+        if self._phase != "up" or self._urged or any(r.failed for r in self.reps):
             return False
         low = min(f.s for f in self._frames)
         began = max(f.t for f in self._frames if f.s <= low + 0.12)   # a pause at the bottom isn't grinding
@@ -139,7 +147,16 @@ class LiveCoach:
         return True
 
     def end(self) -> dict:
-        """The video is over. A squat only counts once standing, so there is nothing left to call."""
+        """The video is over. A squat only counts once standing, but being stuck at the bottom is worth calling."""
+        frames, self._frames, was, self._phase = self._frames, [], self._phase, "finding"
+        low = min(frames, key=lambda f: f.s, default=None)
+        if was in ("down", "up") and low.s <= COUNTS:
+            arrived = next(f.t for f in frames if f.s <= COUNTS)
+            if frames[-1].t - arrived > 2.0:
+                rep = self._judge(frames, low, arrived, self._up_at, frames[-1].t)
+                rep.failed, rep.counted, rep.issues, rep.number = True, False, [], sum(r.counted for r in self.reps)
+                self.reps.append(rep)
+                return self._state(None, rep)
         return self._state()
 
     # What the camera can show
@@ -206,7 +223,11 @@ class LiveCoach:
             gap = abs(ra[0] - la[0])
             if gap > 0.03:
                 knees = way * (rk[0] - lk[0]) / gap
-        return _Frame(t, s, _mid(p["left_hip"], p["right_hip"])[1], lean, shin, knees)
+        side = max(("left", "right"), key=lambda k: min(p[f"{k}_hip"][2], p[f"{k}_shoulder"][2]))
+        torso = math.dist(p[f"{side}_hip"][:2], p[f"{side}_shoulder"][:2])
+        if s > STANDING:
+            self._torsos.append(torso)
+        return _Frame(t, s, _mid(p["left_hip"], p["right_hip"])[1], lean, shin, knees, torso)
 
     # Following the rep
 
@@ -230,7 +251,13 @@ class LiveCoach:
         began, self._up_at = self._up_at, f.t
         if low.s > TRIED:
             return None
+        if f.t - turn.t < QUICKEST_UP:
+            return None
         rep = self._judge(frames, low, turn.t, began, f.t)
+        if not rep.counted and any(r.failed for r in self.reps):
+            return None  # climbing out from under the bar
+        if rep.up > STUCK:
+            rep.failed, rep.counted, rep.issues, rep.number = True, False, [], sum(r.counted for r in self.reps)
         self.reps.append(rep)
         return rep
 
@@ -249,7 +276,9 @@ class LiveCoach:
             return rep
 
         deep = [f for f in frames if f.s <= low.s + 0.15]
-        rising = [f for f in frames if f.t > turn and f.s < 0.75]
+        rising = [f for f in frames if f.t > turn and f.s < 0.6]
+        if self.view == "side" and self._torsos:
+            rep.seen = median(f.torso for f in deep) >= HIDDEN * median(self._torsos)
 
         caved = sorted(f.knees for f in rising if f.knees is not None)
         if len(caved) >= 3:
@@ -258,7 +287,7 @@ class LiveCoach:
                 rep.issues.append("knees")
 
         leans = [f.lean for f in deep if f.lean is not None]
-        if len(leans) >= 2:
+        if len(leans) >= 2 and rep.seen:
             lean = median(leans)
             rep.lean = round(lean)
             later = sorted(f.lean for f in rising if f.lean is not None)
@@ -266,10 +295,11 @@ class LiveCoach:
                 rep.issues.append("hips")
             shins = [f.shin for f in deep if f.shin is not None]
             limit = median(shins) + LEAN_OVER_SHIN if len(shins) >= 2 else LEAN_ALONE
-            if lean > limit:
+            usual = [r.lean for r in self.reps if r.lean is not None and r.counted][:3]
+            if lean > limit or (len(usual) == 3 and lean > median(usual) + LEAN_MORE):
                 rep.issues.append("lean")
 
-        if low.s > DEEP_ENOUGH:
+        if low.s > DEEP_ENOUGH and rep.seen:
             rep.issues.append("shallow")
         slack = gap if gap > SPARSE else 0.0  # either end of a movement may fall between two frames
         if rep.down + slack < FAST_DOWN:

@@ -29,6 +29,8 @@ READY = {"press": -0.15, "bench": 0.0}  # hands lower than this means not set up
 HIDDEN = 5.0          # seconds the hands may seem too low mid-rep on the bench, where plates and head hide them
 QUICKEST = 0.5        # seconds; anything shorter is fidgeting or a tracking jump, not a rep
 QUICKEST_LIFT = 0.28  # the same, for the lift alone
+SHORT = 0.85          # side view: an arm that never looks this long beside the back is a guess
+CLEAR = 0.85          # how sure the tracker must be of the arm through a rep, or it is guessing behind a plate
 UPPER = 0.53          # the upper arm's share of the arm, shoulder to wrist
 ELBOWS_LEVEL = 15     # degrees the upper arms may stay above level at the bottom
 STRAIGHT = 140        # degrees at the elbow. Wide grips look bent from most angles, so this is generous
@@ -46,6 +48,8 @@ class _Frame:
     bend: float                 # degrees at the more bent elbow, 180 is straight
     apart: float | None         # height between the two hands
     lean: float | None
+    clear: float = 1.0          # how well the tracker sees the better arm
+    long: float = 9.0           # that arm's length beside the back
 
 
 def _angle(a: Point, b: Point, c: Point) -> float:
@@ -61,6 +65,7 @@ class PressCoach:
         self.reps: list[Rep] = []
         self.view: str | None = None
         self.checks: dict[str, bool] = {}
+        self.hidden = False               # plates have hidden the arms in at least one rep
         self._arms: deque[tuple[float, float]] = deque()
         self._widths: deque[float] = deque(maxlen=90)
         self._recent: deque[tuple[float, float]] = deque(maxlen=3)
@@ -99,7 +104,11 @@ class PressCoach:
         # The lift starts when the weight leaves the chest, or the shoulders.
         still = [v <= min(x) + NEAR if bench else v >= max(x) - NEAR for v in x]
         began = max(g.t for g, resting in zip(self._frames, still, strict=True) if resting)
-        if self._urged or f.bend >= STRAIGHT or f.t - began < stuck_after(self.reps, 0.4):
+        lift = [g for g in self._frames if g.t >= began]
+        highest = max(g.hands for g in lift)
+        # Holding the weight up, or lowering it, isn't grinding.
+        done = any(g.bend >= STRAIGHT for g in lift) or f.hands < highest - NEAR * self._arm
+        if self._urged or done or f.t - began < stuck_after(self.reps, 0.4):
             return False
         self._urged = True
         return True
@@ -159,9 +168,11 @@ class PressCoach:
             self.checks["back"] = self.view == "side" and torso
             if self.checks["back"]:
                 lean = _tilt(_mid(p["left_hip"], p["right_hip"]), _mid(p["left_shoulder"], p["right_shoulder"]))
+        side = max(sides, key=lambda k: sides[k][0])
+        back = math.dist(p[f"{side}_shoulder"][:2], p[f"{side}_hip"][:2])
         bend = [v[3] for v in sides.values() if v[0] >= 0.25] or [best[3]]
         apart = abs(sides["left"][1] - sides["right"][1]) if self.checks["even"] else None
-        return _Frame(t, hands, elbows, min(bend), apart, lean)
+        return _Frame(t, hands, elbows, min(bend), apart, lean, math.sqrt(best[0]), best[4] / max(back, 1e-6))
 
     # Following the rep. x is 1 near home for the bench, and mirrored for the shoulder press.
 
@@ -219,7 +230,12 @@ class PressCoach:
         low_at = min(range(len(frames)), key=lambda i: self._x(frames[i]))
         before, after = frames[:low_at + 1], frames[low_at:]
         low, home, top = self._x(frames[low_at]), max(map(self._x, before)), max(map(self._x, after))
+        bench = self.exercise == "bench"
         travel = min(home, top) - low
+        length = sorted(f.long for f in frames)[int(0.8 * (len(frames) - 1))]
+        if median(f.clear for f in frames) < CLEAR or (bench and self.view == "side" and length < SHORT):
+            self.hidden = travel >= COUNTS or self.hidden
+            return None
         if travel < TRIED:
             return None
         left = max(g.t for g in before if self._x(g) >= home - NEAR)
@@ -230,7 +246,6 @@ class PressCoach:
         gap = max((b - a for a, b in zip(moving, moving[1:], strict=False)), default=1.0)
         sure = gap <= BLIND
         counted = travel >= COUNTS or not sure
-        bench = self.exercise == "bench"
         first, second = max(there - left, 0.01), max(back - went, 0.01)
         up, down = (second, first) if bench else (first, second)
         if back - left < QUICKEST or up < QUICKEST_LIFT:
@@ -279,4 +294,4 @@ class PressCoach:
 
     def _state(self, depth: float | None = None, rep: Rep | None = None) -> dict:
         return {"phase": self._phase, "depth": None if depth is None else round(depth, 3),
-                "view": self.view, "checks": self.checks, "rep": rep}
+                "view": self.view, "checks": self.checks, "rep": rep, "hidden": self.hidden}

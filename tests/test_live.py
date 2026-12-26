@@ -349,7 +349,7 @@ def test_reaching_the_target_with_bad_form_is_no_success():
 
 
 def test_a_spent_lifter_is_told_to_stop_at_once_on_the_bench():
-    ups = [.5, .5, .5, .65, .85, 1.1]
+    ups = [.7, .7, .7, .95, 1.25, 1.65]
     _, said = a_set(ups, exercise="bench", target=12, adjust=0)
     stop = [keys(c) for c in said].index(["bench_spent_1"])
     assert said[stop]["rpe"] >= 9.5 and said[stop]["clips"][0]["tone"] == "rest"
@@ -397,6 +397,44 @@ def test_a_made_up_past_is_refused(bad):
     with pytest.raises(WebSocketDisconnect):
         with TestClient(server.app).websocket_connect(f"/live?past={bad}"):
             pass
+
+
+def test_a_failed_rep_is_met_with_respect():
+    """Down, stuck at the bottom, and the video ends. From a real failed squat."""
+    coach, cues = LiveCoach(), Cues("squat", 5, "savage")
+    frames = squat() + squat(3.8, down=1.2, up=9)
+    for t, points in frames:
+        if t < 7.6:
+            rep = coach.add(t, points)["rep"]
+            if rep:
+                cues.choose(rep)
+    rep = coach.end()["rep"]
+    assert rep.failed and not rep.counted
+    assert keys(cues.choose(rep)) == ["spent_1"]
+    assert keys(cues.verdict()) == ["missed_high"] and cues.done == 1
+
+
+def test_quick_light_reps_are_never_called_hard():
+    """People vary. A bodyweight rep that takes 1.1 s after ones of 0.8 s is not a struggle."""
+    effort = Effort()
+    assert max(effort.add(rep_of(n, up)) for n, up in enumerate([.8, .8, .8, 1.1, 1.2, 1.1], 1)) < 8
+
+
+def test_arms_hidden_by_plates_are_not_judged():
+    """From the side a plate covers the arms and the tracker guesses. Better silent than wrong."""
+    coach = PressCoach("bench")
+    for i in range(3):
+        for t, points in press(i * 3.8, bench=True, view=90, down=.3):
+            hidden = {k: (x, y, .7 if "wrist" in k or "elbow" in k else v) for k, (x, y, v) in points.items()}
+            state = coach.add(t, hidden)
+    assert coach.reps == [] and state["hidden"]
+
+
+def test_holding_a_press_at_the_top_is_not_grinding():
+    coach, shouts = PressCoach("press"), 0
+    for t, points in press() + [(3.8 + i / 30, press()[54][1]) for i in range(150)]:
+        shouts += coach.add(t, points)["grind"]
+    assert not shouts
 
 
 def test_no_set_no_verdict():

@@ -108,7 +108,8 @@
   "arm_good": "Full range. Lifted in {up} s, lowered in {down} s.",
   "tiring": "Full depth, but standing up took {up} s, {slower}% longer than at the start.",
   "arm_tiring": "Full range, but the lift took {up} s, {slower}% longer than at the start.",
-  "unsure": "Counted, not judged: this computer missed part of the rep.",
-  "set": "{done} of {target} reps. Effort about {rpe} out of 10."
+  "unsure": "Counted, not judged: part of this rep was hidden or skipped.",
+  "set": "{done} of {target} reps. Effort about {rpe} out of 10.",
+  "failed": "That rep didn't come up. You found your limit."
  }
 }

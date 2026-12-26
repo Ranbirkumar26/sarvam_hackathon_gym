@@ -69,19 +69,21 @@ The video stays on your computer. Only the fixed coaching lines go to Sarvam, an
 
 ## What has been tested
 
-| Real footage | Counted | Result |
-|---|---|---|
-| Bundled squat video | 19 of 19 | no false faults |
-| Squats, good form, seen from an angle | 11 | 1 call: shallow |
-| Squats, leaning forward on purpose | 11 | "Chest up" on 7 |
-| Shoulder press machine, front | 5 of 5 | no false faults |
-| Dumbbell bench, good form | 11 of 11 | no false faults |
-| Dumbbell bench, second set | 13, plus 1 extra while setting up | no false faults |
-| Dumbbell bench, hands hidden behind the head | most reps missed | don't film from behind the head |
+**Counting.** On 28 real clips of different people, counted by hand: 111 of 113 reps found, 2 extra (both while walking the bar out or racking it). On longer sets: 19 of 19 in the bundled video, 11 of 11 on a dumbbell bench set, 5 of 5 on a shoulder press machine.
 
-- The lean limit was set using two of these clips, so it needs checking on other people.
-- The other faults, and high-effort sets, are tested on simulated lifters only.
-- Apart from the bundled video, the clips came from public GitHub projects. They were used for testing and are not in this repository.
+**Form.** On clips of good lifters, the only false call was on one of those extra reps. Half squats, very bent backs and squats well above level are caught. Milder faults are missed on purpose: some good lifters lean as far forward as some bad reps, so the coach only speaks when it is clear.
+
+**Failing.** It recognised both real failed squats and told the lifter to rest.
+
+**What it can't do**
+
+- Bench press from the side with big plates: they hide the arms. The coach says so instead of guessing. Film from your feet.
+- Squats from the side with big plates: it counts, but doesn't judge the back or depth when the plate covers the body.
+- Knees caving in, one arm lagging, leaning back and bent arms at the top are tested on simulated lifters only.
+- The form limits were set using some of these same clips, so they need checking on new people.
+
+Apart from the bundled video, the clips came from public GitHub projects. They were used for testing and are not in this repository.
+
 - Run the tests: `.venv-live/bin/pip install pytest && .venv-live/bin/python -m pytest tests/test_live.py`
 
 The live coach uses fixed rules. The reinforcement learning work below is the earlier version, which gives its feedback after the whole video is processed.

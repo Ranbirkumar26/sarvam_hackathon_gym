@@ -111,6 +111,9 @@ class Cues:
     def choose(self, rep: Rep) -> dict:
         rpe = self.effort.add(rep)
         self.done += rep.counted
+        if rep.failed:
+            self.stopped, self.last = "limit", "good"
+            return self._cue([(_pick(LINES, self.exercise, "spent_1"), "rest")], "rest", WHY["failed"])
         if not rep.sure:
             return self._cue([self._count(rep)], "count", WHY["unsure"])
         issue = next((i for i in ORDER if i in rep.issues), None)
@@ -121,7 +124,7 @@ class Cues:
         facts = {"above": abs(rep.above), "up": f"{rep.up:.1f}", "down": f"{rep.down:.1f}", "lean": rep.lean,
                  "slower": round((rep.slower - 1) * 100), "knees": round(max(rep.knees or 0, 0) * 100)}
         reason = _pick(WHY, self.exercise, issue or ("tiring" if rep.slower >= TIRING else "good"))
-        why = {lang: text.format(**facts) for lang, text in WHY[reason].items()}
+        why = {lang: text.format(**facts) for lang, text in WHY[reason].items()} if rep.seen or issue else WHY["unsure"]
         return self._cue(clips, mood, why, issue, fixed)
 
     def _fault(self, issue: str, rpe: float) -> tuple[list[Clip], str]:
@@ -178,7 +181,7 @@ class Cues:
 
     def verdict(self) -> dict | None:
         """What a coach says when the set is over. None if there was no set."""
-        if not self.done and not self.times:
+        if not self.done and not self.times and not self.stopped:
             return None
         rpe = self.effort.rpe
         spent = zone(rpe) == "high" or self.stopped == "limit"

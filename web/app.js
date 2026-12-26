@@ -23,7 +23,7 @@ const LIFTS = {
     gauge: { top: "Overhead", bottom: "Shoulders", from: 1.1, to: -.1, good: [1.1, .8], line: .53, name: ["Elbows", "level"] },
   },
   bench: {
-    pick: "Choose a bench press video", film: "Film from your feet, at bench height, to check both arms. From the side works for depth and straight arms.",
+    pick: "Choose a bench press video", film: "Film from your feet, at bench height, to check both arms. From the side works only if no plate hides your arms.",
     lost: "I can't see your shoulders, elbows and hands. Film from your feet or your side, not from behind your head.",
     none: ["No bench presses found.", "Film from your feet or your side at bench height, with elbows and hands in frame at the top and the bottom."],
     gauge: { top: "Arms straight", bottom: "Chest", from: 1.1, to: -.1, good: [.53, -.1], line: .53, name: ["Elbows", "level"] },
@@ -35,7 +35,7 @@ let info, lift = "squat", lang = "en-IN", pose, latest = null, socket, reps = []
 let run = 0;            // goes up on every restart, so late answers from the last run are ignored
 let held = false, stopped = false, tracked = 0;   // held: the page paused the video. stopped: the person did.
 let busy = false, waiting = 0, ended = false, flash = null, unseenSince = null, viewShown = "", lookedAgain = 0, relook = false;
-let verdict = null, effort = null, opened = null;
+let hiddenNote = false, verdict = null, effort = null, opened = null;
 let source = "";         // tells one video from another, so replaying a set isn't a new one
 
 const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } },
@@ -144,7 +144,7 @@ async function start() {
   stop();
   const mine = run;
   reps = []; ended = false; waiting = 0; flash = null; unseenSince = null; viewShown = ""; lookedAgain = 0; relook = false;
-  verdict = null; effort = null;
+  verdict = null; effort = null; hiddenNote = false;
   $("reps").replaceChildren(); $("checks").replaceChildren(); gauge(null);
   $("target").disabled = $("level").disabled = $("weight").disabled = true;
   $("go").hidden = true; $("controls").hidden = false; $("pause").textContent = "Pause"; $("pause").disabled = false;
@@ -239,6 +239,7 @@ function answer(m) {
     // The tracker can lock on to something that isn't a body and stay there. Make it look again.
     if (m.t - lookedAgain > 2) { lookedAgain = m.t; if (m.t - unseenSince > 2) relook = true; }
   } else if (unseenSince !== null) { unseenSince = null; if ($("note").classList.contains("bad")) note(); }
+  if (m.hidden && !hiddenNote) { hiddenNote = true; note("Plates are hiding your arms, so some reps can't be read. Film from your feet or a front corner.", true); }
   if (m.view) checks(m);
   gauge(m.depth);
   if (m.grind) { speak(m.grind); call(m.grind.say[lang], "", "hype", lang.slice(0, 2)); showEffort(m.grind); }
