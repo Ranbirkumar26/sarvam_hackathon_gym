@@ -8,6 +8,7 @@ from pathlib import Path
 
 from .effort import HIGH, LIMIT, Effort, zone
 from .engine import Rep
+from .memory import Past
 from .tones import strain
 
 EXERCISES = {"squat": "Squat", "press": "Shoulder press", "bench": "Bench press"}
@@ -45,7 +46,9 @@ def clips_for(exercise: str, level: str) -> list[Clip]:
              ("form_stop", "strict"), ("spent_1", "rest"), ("then_push", "hype"), ("push_1", "grind"), ("push_2", "grind"),
              ("last_one", "hype"), ("last_one", "steady"), ("hype_two", "hype"), ("more_two", "steady"),
              ("more_three", "steady"), ("missed_high", "proud"), ("missed_mid", "steady"), ("sloppy_strict", "scold_strict"),
-             *_TARGET.values()]
+             *_TARGET.values(), ("open_ready", "steady"), ("open_last", "steady"), ("open_want", "steady"),
+             ("open_spent", "proud"), ("open_form", "fix"), ("open_quit", f"scold_{level}"),
+             ("new_best", "hype"), ("beat_last", "proud")]
     clips += [(f"hype_{n}", "hype") for n in (1, 2, 3)] + [(f"steady_{n}", "steady") for n in (1, 2, 3)]
     clips += [(f"count_{n}", "count") for n in range(1, 21)]
     clips += [(f"{line}_{level}", f"scold_{level}") for line in ("again", "missed_low", "sloppy")]
@@ -63,15 +66,40 @@ class Cues:
     strength, only for stopping early or repeating a mistake.
     """
 
-    def __init__(self, exercise: str = "squat", target: int = 8, level: str = "strict", adjust: float = 0.0) -> None:
+    def __init__(self, exercise: str = "squat", target: int = 8, level: str = "strict", adjust: float = 0.0,
+                 past: Past | None = None) -> None:
         self.exercise, self.target, self.level = exercise, target, level
         self.effort = Effort(exercise, adjust)
+        self.past = past
         self.last: str | None = None      # the last rep's fault, "good", or None before the first
         self.times: dict[str, int] = {}   # how often each fault has come up
         self.done = self.bad = 0
         self.hard_faults = self.at_limit = self.turns = 0
         self.stopped: str | None = None   # "form" or "limit" once the coach has called the set off
         self.said_target: Clip | None = None   # how the target rep was called
+
+    # Before the set
+
+    def opening(self) -> dict:
+        """What the coach says before the first rep, from how the last set went."""
+        past, want = self.past, [("open_want", "steady"), (f"count_{self.target}", "count")]
+        if not past or self.target > 20:
+            clips, mood = [("open_ready", "steady")], "steady"
+        elif past.sloppy:
+            clips, mood = [("open_form", "fix")], "fix"
+        elif past.missed and zone(past.rpe) == "high":
+            clips, mood = [("open_spent", "proud"), *want], "proud"
+        elif past.missed and zone(past.rpe) == "low" and past.done <= 20:
+            clips, mood = [("open_quit", f"scold_{self.level}"), (f"count_{past.done}", "count"), *want], "scold"
+        elif past.done <= 20:
+            clips, mood = [("open_last", "steady"), (f"count_{past.done}", "count"), *want], "steady"
+        else:
+            clips, mood = [("open_ready", "steady")], "steady"
+        cue = self._cue(clips, mood)
+        for lang in LANGUAGES:  # numbers are easier to read as digits
+            stop = LINES["count_1"][lang][-1]
+            cue["say"][lang] = " ".join(key[6:] + stop if key.startswith("count_") else LINES[key][lang] for key, _ in clips)
+        return cue
 
     # During the set
 
@@ -120,6 +148,8 @@ class Cues:
         if left == 0 and self.bad * 2 < self.done:
             self.said_target = _TARGET[how_hard]
             return [self.said_target], "proud" if how_hard == "high" else "steady"
+        if self.past and rep.number == self.past.best + 1 and rpe < LIMIT and not self.stopped and self.bad * 2 < self.done:
+            return [("new_best", "hype")], "hype"
         # One rep at the limit under a bench bar is enough. Elsewhere it takes two.
         if self.at_limit >= (1 if self.exercise == "bench" else 2) and not self.stopped:
             self.stopped = "limit"
@@ -167,8 +197,11 @@ class Cues:
         else:
             clips, mood = [(f"missed_low_{self.level}", scold)], "scold"
         why = {lang: text.format(done=self.done, target=self.target, rpe=f"{rpe:g}") for lang, text in WHY["set"].items()}
-        # The last rep may already have been called with these words.
-        return self._cue(clips, mood, why) | {"silent": clips == [self.said_target]}
+        silent = clips == [self.said_target]  # the last rep may already have been called with these words
+        if self.past and self.done > self.past.done and mood != "scold" and self.stopped != "form" and self.bad * 2 < self.done:
+            clips = ([] if silent else clips) + [("beat_last", "proud")]
+            silent = False
+        return self._cue(clips, mood, why) | {"silent": silent, "done": self.done, "bad": self.bad}
 
     def _cue(self, clips: list[Clip], mood: str, why: dict | None = None, issue: str | None = None,
              fixed: bool = False, rpe: float | None = None) -> dict:

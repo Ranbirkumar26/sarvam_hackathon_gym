@@ -81,7 +81,15 @@
   "missed_low_savage": "That's it?! You weren't even tired! Get back and finish it!",
   "sloppy_calm": "You got the reps. Now let's get the form right.",
   "sloppy_strict": "The reps are done, but the form wasn't there. Use less weight.",
-  "sloppy_savage": "Those reps were sloppy! Drop the weight and do it right!"
+  "sloppy_savage": "Those reps were sloppy! Drop the weight and do it right!",
+  "open_ready": "Let's go. Show me clean reps.",
+  "open_last": "Last time you got",
+  "open_want": "Today I want",
+  "open_quit": "Last time you quit at",
+  "open_spent": "Last time you gave it everything. Today we finish it.",
+  "open_form": "Last time your form slipped. Clean reps today.",
+  "new_best": "That's a new best! Keep going!",
+  "beat_last": "And that's more than last time!"
  },
  "why": {
   "partial": "Hips only came down to {above}° above level.",

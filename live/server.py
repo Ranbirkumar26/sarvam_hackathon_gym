@@ -10,6 +10,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .cues import EXERCISES, LANGUAGES, LEVELS, LINES, Cues, clips_for
 from .engine import LiveCoach, Point
+from .memory import Past, plan
 from .press import PressCoach
 from .tones import TONES, VOICES
 from .voice import ROOT, Voice, VoiceError, load_env
@@ -41,16 +42,22 @@ def read_frame(message: str) -> tuple[float, dict[str, Point] | None, bool]:
 
 
 @app.websocket("/live")
-async def live(ws: WebSocket, exercise: str = "squat", target: int = 8, level: str = "strict", adjust: float = 0) -> None:
+async def live(ws: WebSocket, exercise: str = "squat", target: int = 8, level: str = "strict", adjust: float = 0,
+               past: str = "") -> None:
     # A page on another site must not be able to use this app through the visitor's browser.
     origin = ws.headers.get("origin")
     known = exercise in EXERCISES and level in LEVELS and 1 <= target <= 50 and math.isfinite(adjust)
+    try:
+        before = Past.read(past)
+    except ValueError:
+        known = False
     if not known or (origin and origin.split("://")[-1] != ws.headers.get("host")):
         await ws.close(1008)
         return
     await ws.accept()
-    coach, cues = LiveCoach() if exercise == "squat" else PressCoach(exercise), Cues(exercise, target, level, adjust)
+    coach, cues = LiveCoach() if exercise == "squat" else PressCoach(exercise), Cues(exercise, target, level, adjust, before)
     try:
+        await ws.send_json({"opening": cues.opening()})
         while True:
             try:
                 t, points, over = read_frame(await ws.receive_text())
@@ -76,6 +83,14 @@ def info() -> dict:
             "clips": {key: {level: clips_for(key, level) for level in LEVELS} for key in EXERCISES},
             "tones": {key: how for key, (how, _, _) in TONES.items()}, "strain": {key: s for key, (_, _, s) in TONES.items()},
             "flat": voice.flat}
+
+
+@app.get("/api/plan")
+def next_set(past: str = ""):
+    try:
+        return plan(Past.read(past))
+    except ValueError:
+        return JSONResponse({"error": "That isn't a set."}, 400)
 
 
 @app.get("/voice/{language}/{key}.wav")

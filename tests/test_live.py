@@ -19,6 +19,7 @@ from starlette.websockets import WebSocketDisconnect  # noqa: E402
 from live import server  # noqa: E402
 from live.cues import EXERCISES, FAULTS, LANGUAGES, LEVELS, LINES, WHY, Cues, clips_for  # noqa: E402
 from live.engine import LiveCoach, Rep  # noqa: E402
+from live.memory import MOST, Past, plan  # noqa: E402
 from live.press import PressCoach  # noqa: E402
 from live.server import JOINTS  # noqa: E402
 from live.effort import Effort, zone  # noqa: E402
@@ -355,6 +356,49 @@ def test_a_spent_lifter_is_told_to_stop_at_once_on_the_bench():
     assert not any(c["tone"] == "hype" for later in said[stop:] for c in later["clips"])
 
 
+def after(done, target, rpe, bad=0, best=None):
+    return Past(done, target, rpe, bad, best or done)
+
+
+def test_the_coach_opens_from_how_the_last_set_went():
+    def opens(past, target=9):
+        return keys(Cues("squat", target, "strict", 0, past).opening())
+    assert opens(None) == ["open_ready"]
+    assert opens(after(8, 8, 7)) == ["open_last", "count_8", "open_want", "count_9"]
+    assert Cues("squat", 9, "strict", 0, after(8, 8, 7)).opening()["say"]["en-IN"] == "Last time you got 8. Today I want 9."
+    assert opens(after(5, 8, 6)) == ["open_quit", "count_5", "open_want", "count_9"]
+    assert opens(after(5, 8, 9.5)) == ["open_spent", "open_want", "count_9"], "real effort is not called quitting"
+    assert opens(after(8, 8, 7, bad=5)) == ["open_form"]
+
+
+def test_the_next_target_is_fair():
+    assert plan(None)["target"] == 8
+    assert plan(after(8, 8, 7))["target"] == 9
+    assert plan(after(8, 8, 10))["target"] == 8, "a limit set is repeated, not raised"
+    assert plan(after(5, 8, 6))["target"] == 8
+    assert plan(after(8, 8, 7, bad=4))["target"] == 8, "never more reps on bad form"
+    assert "add weight" in plan(after(MOST, 12, 7))["why"]
+
+
+def test_a_new_best_is_called_and_beating_last_time_is_praised():
+    cues, _ = Cues("squat", 10, "strict", 0, after(4, 4, 7)), None
+    said = [cues.choose(rep_of(n)) for n in range(1, 11)]
+    assert keys(said[4]) == ["new_best"] and sum(keys(c) == ["new_best"] for c in said) == 1
+    assert keys(cues.verdict()) == ["beat_last"], "the target was already called"
+    lazy = Cues("squat", 10, "strict", 0, after(2, 4, 7))
+    for n in range(1, 5):
+        lazy.choose(rep_of(n))
+    assert keys(lazy.verdict()) == ["missed_low_strict"], "more than last time, but still quit early"
+
+
+@pytest.mark.parametrize("bad", ["x", "1,2,3", "0,8,7,0,8", "8,8,nan,0,8", "8,8,7,9,8", "9,8,7,0,8", "8,8,7,0,99999"])
+def test_a_made_up_past_is_refused(bad):
+    assert TestClient(server.app).get("/api/plan", params={"past": bad}).status_code == 400
+    with pytest.raises(WebSocketDisconnect):
+        with TestClient(server.app).websocket_connect(f"/live?past={bad}"):
+            pass
+
+
 def test_no_set_no_verdict():
     assert Cues().verdict() is None
 
@@ -412,8 +456,10 @@ def test_every_cue_exists_in_every_language():
             ready = set(clips_for(exercise, level))
             rnd = random.Random(1)
             for _ in range(400):   # whatever happens in a set, the page must already have the words for it
-                cues = Cues(exercise, rnd.randint(1, 14), level, rnd.uniform(-3, 3))
-                said, up = [cues.grind()], 1.0
+                done = rnd.randint(1, 25)
+                past = Past(done, rnd.randint(1, 25), rnd.randint(2, 20) / 2, rnd.randint(0, done), done + rnd.randint(0, 3))
+                cues = Cues(exercise, rnd.randint(1, 24), level, rnd.uniform(-3, 3), rnd.choice([None, past]))
+                said, up = [cues.opening(), cues.grind()], 1.0
                 for n in range(1, rnd.randint(2, 24)):
                     up *= rnd.uniform(.95, 1.25)
                     fault = [rnd.choice(FAULTS[exercise])] if rnd.random() < .3 else []
@@ -455,6 +501,7 @@ def test_every_line_has_a_tone_and_every_language_a_native_voice():
 def test_socket_calls_reps_as_frames_arrive():
     calls = []
     with TestClient(server.app).websocket_connect("/live") as ws:
+        assert keys(ws.receive_json()["opening"]) == ["open_ready"]
         for t, points in real_frames():
             if t > 10:
                 break
@@ -470,13 +517,15 @@ def test_socket_calls_reps_as_frames_arrive():
 @pytest.mark.parametrize("bad", ["x", "[]", '{"t":1,"p":[1]}', '{"t":1,"p":["a"]}', '{"t":NaN,"p":null}', '{"p":null}'])
 def test_socket_refuses_bad_frames(bad):
     with TestClient(server.app).websocket_connect("/live") as ws:
+        ws.receive_json()
         ws.send_text(bad)
         with pytest.raises(WebSocketDisconnect):
             ws.receive_json()
 
 
 def test_socket_judges_the_exercise_it_is_asked_for():
-    with TestClient(server.app).websocket_connect("/live?exercise=bench") as ws:
+    with TestClient(server.app).websocket_connect("/live?exercise=bench&past=8,8,7,0,8&target=9") as ws:
+        assert keys(ws.receive_json()["opening"])[0] == "open_last"
         found = []
         for t, points in press(bench=True) + press(3.8, bench=True):
             ws.send_json({"t": t, "p": [v for name in JOINTS for v in points[name]]})

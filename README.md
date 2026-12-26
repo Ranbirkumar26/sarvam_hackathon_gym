@@ -46,6 +46,8 @@ It estimates your effort (RPE, 1 to 10) from how much your reps slow down compar
 
 You choose how it scolds: calm, strict or savage. The rules are in `live/cues.py` and the effort estimate is in `live/effort.py`.
 
+**Memory.** Each set opens from the last one at the same exercise and weight ("Last time you got 8. Today I want 9."), suggests a fair target, and calls out a new best. It never asks for more reps after bad form or a set taken to your limit. The history is kept only in your browser, and one button deletes it. The rules are in `live/memory.py`.
+
 RPE from video is an estimate. It can't see your weight, and it reads low if your first rep is already a struggle.
 
 ## The voice

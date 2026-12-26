@@ -1,4 +1,5 @@
 import { preload, say, silence, wake } from "./sound.js";
+import { before, forget, remember, sets } from "./history.js";
 
 const $ = id => document.getElementById(id);
 const video = $("video"), overlay = $("overlay"), pen = overlay.getContext("2d");
@@ -34,7 +35,8 @@ let info, lift = "squat", lang = "en-IN", pose, latest = null, socket, reps = []
 let run = 0;            // goes up on every restart, so late answers from the last run are ignored
 let held = false, stopped = false, tracked = 0;   // held: the page paused the video. stopped: the person did.
 let busy = false, waiting = 0, ended = false, flash = null, unseenSince = null, viewShown = "", lookedAgain = 0, relook = false;
-let verdict = null, effort = null;
+let verdict = null, effort = null, opened = null;
+let source = "";         // tells one video from another, so replaying a set isn't a new one
 
 const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } },
   set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* storage is off */ } } };
@@ -74,10 +76,25 @@ async function loadPose() {
   pose = p;
 }
 
-async function choose(source, name) {
+const weight = () => +$("weight").value || 0;
+
+/* Suggests a target from the last set of this exercise at this weight. */
+async function suggest() {
+  const past = before(lift, weight(), source);
+  $("forget").hidden = !sets().length;
+  try {
+    const { target: t, why } = await (await fetch(`api/plan?${new URLSearchParams({ past })}`)).json();
+    $("plan").textContent = why || "";
+    if (past && !$("target").disabled) $("target").value = t;
+  } catch { $("plan").textContent = ""; }
+}
+
+async function choose(file, name) {
   stop();
   if (url) URL.revokeObjectURL(url);
-  url = source instanceof Blob ? URL.createObjectURL(source) : null;
+  url = file instanceof Blob ? URL.createObjectURL(file) : null;
+  source = file instanceof Blob ? `${file.name} ${file.size} ${file.lastModified}` : file;
+  suggest();
   $("drop").hidden = true; $("sample").hidden = true;
   video.hidden = false; overlay.hidden = false; $("go").hidden = false; $("controls").hidden = true;
   $("go").disabled = true; $("go").textContent = "Getting ready…";
@@ -88,7 +105,7 @@ async function choose(source, name) {
       video.onloadeddata = yes;
       video.onerror = () => no(new Error("This browser can't play that video. Export it as MP4 (H.264) and try again."));
     });
-    video.src = url || source;
+    video.src = url || file;
     await ready;
     if (!video.videoWidth) throw new Error("That file has no picture. Choose a video.");
     wake();
@@ -120,7 +137,7 @@ function stop(keepTalking = false) {
   video.pause();
   if (socket) { socket.onclose = null; socket.close(); socket = null; }
   if (!keepTalking) silence();
-  $("target").disabled = $("level").disabled = false;
+  $("target").disabled = $("level").disabled = $("weight").disabled = false;
 }
 
 async function start() {
@@ -129,13 +146,15 @@ async function start() {
   reps = []; ended = false; waiting = 0; flash = null; unseenSince = null; viewShown = ""; lookedAgain = 0; relook = false;
   verdict = null; effort = null;
   $("reps").replaceChildren(); $("checks").replaceChildren(); gauge(null);
-  $("target").disabled = $("level").disabled = true;
+  $("target").disabled = $("level").disabled = $("weight").disabled = true;
   $("go").hidden = true; $("controls").hidden = false; $("pause").textContent = "Pause"; $("pause").disabled = false;
   call("Watching.", "The first call comes when you finish your first rep.");
   wake();
   video.currentTime = 0; pace.t = null;
-  const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/live?${new URLSearchParams({ exercise: lift, target: target(), level: $("level").value, adjust: store.get(`effort ${lift}`) || 0 })}`);
+  const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/live?${new URLSearchParams({ exercise: lift, target: target(), level: $("level").value, adjust: store.get(`effort ${lift}`) || 0,
+    past: before(lift, weight(), source) })}`);
   socket = ws;
+  const greeting = new Promise(done => { opened = done; });
   ws.onmessage = m => { if (mine === run) answer(JSON.parse(m.data)); };
   ws.onclose = () => { if (mine === run) { stop(); $("pause").disabled = true; note("Lost the connection to the coach. Check that the app is still running, then start over.", true); } };
   await new Promise(open => { ws.onopen = open; });
@@ -152,6 +171,12 @@ async function start() {
     if (i) took = Math.max(took, performance.now() - began);
   }
   video.playbackRate = Math.max(.1, Math.min(1, 1000 / took / 18));
+  // The coach speaks first, then the set starts.
+  const { opening } = await greeting;
+  if (mine !== run) return;
+  call(opening.say[lang], "", opening.mood, lang.slice(0, 2));
+  await Promise.race([speak(opening), new Promise(done => setTimeout(done, 9000))]);
+  if (mine !== run) return;
   held = stopped = false; tracked = 0;
   await video.play();
   next(mine);
@@ -206,6 +231,7 @@ function keepUp(t) {
 const joints = () => latest && JOINTS.map(i => ({ x: latest[i].x, y: latest[i].y, v: latest[i].visibility }));
 
 function answer(m) {
+  if (m.opening) return opened(m);
   waiting--;
   if (m.phase === "finding" && !ended) {
     unseenSince ??= m.t;
@@ -271,6 +297,7 @@ function summary() {
   const [worst] = Object.entries(count).sort((a, b) => b[1] - a[1]);
   const last = worst && reps.findLast(r => r.cue.issue === worst[0]);
   const clean = reps.filter(r => r.counted && r.sure && !r.cue.issue).length;
+  remember({ lift, weight: weight(), source, done: verdict.done, bad: verdict.bad, target: target(), rpe: verdict.rpe });
   if (!verdict.silent) speak(verdict, true);
   call(verdict.say[lang], verdict.why[lang], verdict.mood, lang.slice(0, 2));
   showEffort(verdict);
@@ -284,6 +311,7 @@ function felt(n) {
   const old = +store.get(`effort ${lift}`) || 0, off = n - effort;
   const now = Math.max(-3, Math.min(3, old + off / 2));
   store.set(`effort ${lift}`, now.toFixed(2));
+  remember({ lift, weight: weight(), source, rpe: n });
   $("feel").hidden = true;
   $("asked").textContent = Math.abs(off) < 1 ? `Got it. I had ${effort}, so I'm reading you well.`
     : `Got it. I had ${effort}. I'll read your effort ${off > 0 ? "higher" : "lower"} from now on.`;
@@ -372,7 +400,7 @@ $("lang").replaceChildren(...Object.entries(info.languages).map(([code, name]) =
 for (const [key, name] of Object.entries(info.exercises)) {
   const label = document.createElement("label"), input = document.createElement("input");
   Object.assign(input, { type: "radio", name: "lift", value: key, checked: key === lift });
-  input.onchange = () => { lift = key; note(); reset(); };
+  input.onchange = () => { lift = key; note(); reset(); $("weight").value = store.get(`weight ${lift}`) || ""; suggest(); };
   label.append(input, name); $("lifts").append(label);
 }
 $("level").replaceChildren(...Object.entries(info.levels).map(([key, name]) => new Option(name.toLowerCase(), key)));
@@ -380,7 +408,11 @@ $("level").value = store.get("level") in info.levels ? store.get("level") : "str
 $("level").onchange = async () => { store.set("level", $("level").value); if (!$("go").hidden) note(await loadVoice()); };
 $("target").value = store.get("target") || 8;
 $("target").onchange = () => { $("target").value = target(); store.set("target", target()); };
+$("weight").value = store.get(`weight ${lift}`) || "";
+$("weight").onchange = () => { store.set(`weight ${lift}`, weight() || ""); suggest(); };
+$("forget").onclick = () => { forget(); suggest(); };
 $("setup").onsubmit = e => e.preventDefault();
 $("feel").append(...[5, 6, 7, 8, 9, 10].map(n => Object.assign(document.createElement("button"), { textContent: n, onclick: () => felt(n) })));
 const kept = store.get("language"); if (info.languages[kept]) $("lang").value = lang = kept;
 reset();
+suggest();

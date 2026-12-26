@@ -81,6 +81,8 @@ h1:not(:lang(en)) { line-height: 1.25; font-size: clamp(2rem, 3.6vw, 3.5rem); }
 .ask button { min-width: 2.75rem; padding: .4rem .6rem; background: var(--sheet); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; cursor: pointer; }
 .ask button:hover { background: #fff; }
 .setup { display: flex; flex-wrap: wrap; gap: .5rem 1.75rem; padding: 0 clamp(1rem, 3vw, 2.5rem) .85rem; color: var(--soft); }
+.setup { align-items: center; }
+.link { background: none; border: 0; padding: 0; color: var(--blue); text-decoration: underline; cursor: pointer; }
 .setup input { width: 4.5rem; background: var(--sheet); border: 1px solid var(--line); border-radius: 4px; padding: .3rem .5rem; margin-left: .35rem; color: var(--ink); }
 #why { margin-top: .5rem; font-size: 1.1875rem; line-height: 1.4; color: var(--soft); max-width: 34rem; }
 .plain { margin-top: 1rem; }
