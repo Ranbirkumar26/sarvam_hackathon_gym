@@ -30,12 +30,48 @@ main { display: grid; grid-template-columns: minmax(0, 1.55fr) clamp(5.5rem, 8vw
 .screen video, .screen canvas { grid-area: 1 / 1; max-width: 100%; max-height: 74vh; }
 .screen video { width: 100%; object-fit: contain; }
 .screen canvas { pointer-events: none; }
-.drop { grid-area: 1 / 1; display: grid; place-content: center; text-align: center; width: 100%; height: 100%; color: #fff; cursor: pointer; border: 3px dashed #5b6f7d; border-radius: 6px; padding: 2rem 1rem; }
-.drop:hover, .drop.over { border-color: var(--yellow); }
-.drop:focus-within { outline: 3px solid var(--yellow); outline-offset: -6px; }
+.drop { grid-area: 1 / 1; display: grid; place-content: center; justify-items: center; gap: .9rem; text-align: center; width: 100%; height: 100%; color: #fff; border: 3px dashed #5b6f7d; border-radius: 6px; padding: 2rem 1rem; }
+.drop.over { border-color: var(--yellow); }
 .drop input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-.drop strong { font: 700 clamp(1.75rem, 3.4vw, 3rem)/1.1 Khand, sans-serif; }
-.drop span { color: #c3ced5; }
+.cam { border: 0; border-radius: 6px; background: var(--yellow); color: var(--ink); font: 700 clamp(1.75rem, 3.2vw, 2.75rem)/1 Khand, sans-serif; padding: 1rem 1.75rem .85rem; cursor: pointer; }
+.cam:hover { background: #ffcb2b; }
+.pick { cursor: pointer; font-weight: 600; font-size: 1.1875rem; text-decoration: underline; text-underline-offset: .2em; padding: .35rem .75rem; border-radius: 4px; }
+.pick:focus-within { outline: 3px solid var(--yellow); }
+.drop small { color: #c3ced5; font-size: 1rem; }
+.mirror { transform: scaleX(-1); }
+.controls .sos { background: var(--red); border-color: var(--red); color: #fff; font-weight: 600; } .controls .sos:hover { background: #a5241b; }
+
+.talk { margin-top: 1rem; border-top: 2px solid var(--ink); padding: .75rem 0 1rem; }
+#chat { list-style: none; padding: 0; max-height: 16rem; overflow-y: auto; display: grid; gap: .5rem; }
+#chat li { padding: .5rem .75rem; border-radius: 6px; max-width: 92%; background: #fff; justify-self: start; }
+#chat .me { background: var(--ink); color: #fff; justify-self: end; }
+#chat .red, #chat .sos, #chat .care { background: var(--red); color: #fff; } #chat .doctor { background: var(--yellow); }
+#chat .act { margin-top: .5rem; display: block; background: #fff; color: var(--ink); border: 0; border-radius: 4px; padding: .4rem .8rem; font-weight: 600; cursor: pointer; }
+.talkbar { display: flex; flex-wrap: wrap; gap: .6rem; margin: .75rem 0 .5rem; }
+.mic { background: var(--blue); color: #fff; border: 0; border-radius: 6px; font-weight: 600; padding: .65rem 1.1rem; cursor: pointer; }
+.mic.on { background: var(--red); }
+#type { display: flex; flex: 1; min-width: 14rem; } #typed { flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: 4px 0 0 4px; padding: .5rem .7rem; background: var(--sheet); }
+#type button { border: 1px solid var(--line); border-left: 0; border-radius: 0 4px 4px 0; background: var(--sheet); padding: 0 .9rem; cursor: pointer; }
+#hearing { color: var(--soft); font-size: .9375rem; }
+
+.safety { margin: 0 clamp(1rem, 3vw, 2.5rem) 1rem; color: var(--soft); }
+.safety summary { cursor: pointer; color: var(--blue); width: fit-content; }
+.safety form { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1.75rem; margin: .75rem 0; }
+.safety input { background: var(--sheet); border: 1px solid var(--line); border-radius: 4px; padding: .3rem .5rem; margin-left: .35rem; }
+.safety .plain { margin: 0; background: var(--sheet); border: 1px solid var(--line); border-radius: 4px; padding: .35rem .9rem; cursor: pointer; }
+.safety p { max-width: 50rem; } .safety a { color: var(--blue); }
+
+/* Covers everything: it has to be readable from the floor. */
+.alarm { position: fixed; inset: 0; z-index: 10; display: grid; place-content: center; justify-items: center; gap: 1rem; padding: 1.5rem; text-align: center; background: var(--yellow); color: var(--ink); }
+.alarm h2 { font: 700 clamp(3.5rem, 13vw, 9rem)/.95 Khand, sans-serif; }
+.alarm b { font: 700 clamp(4rem, 14vw, 9rem)/.9 Khand, sans-serif; font-variant-numeric: tabular-nums; }
+.alarm p { font-size: clamp(1.125rem, 2.4vw, 1.6rem); max-width: 40rem; line-height: 1.4; }
+.alarm button, .alarm a { font: 700 clamp(1.75rem, 5vw, 3rem)/1 Khand, sans-serif; min-width: min(24rem, 80vw); padding: 1.1rem 1.5rem .95rem; border-radius: 8px; border: 0; cursor: pointer; text-decoration: none; }
+#alarmOkay { background: var(--green); color: #fff; } #alarmHelp { background: var(--red); color: #fff; }
+.alarm.ringing { background: var(--red); color: #fff; } .ringing #alarmOkay { background: #fff; color: var(--ink); } #alarmCall { background: var(--ink); color: #fff; }
+.alarm :focus-visible { outline: 4px solid var(--ink); outline-offset: 4px; }
+@media (prefers-reduced-motion: no-preference) { .alarm.ringing { animation: ring 1s ease-in-out infinite; } @keyframes ring { 50% { background: #8f1c14; } } }
+
 .go { grid-area: 1 / 1; z-index: 1; border: 0; border-radius: 6px; background: var(--yellow); color: var(--ink); font: 700 clamp(1.5rem, 2.5vw, 2.25rem)/1 Khand, sans-serif; padding: 1rem 1.75rem .85rem; cursor: pointer; }
 .go:hover { background: #ffcb2b; }
 .go:disabled { background: var(--sheet); cursor: progress; }

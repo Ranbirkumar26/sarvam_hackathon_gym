@@ -5,12 +5,14 @@ from __future__ import annotations
 import asyncio
 import base64
 import hashlib
+import json
 import os
 from pathlib import Path
 
 import httpx
 
 from .cues import LINES
+from .safety import FIXED
 from .tones import TONES, VOICES
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -47,19 +49,60 @@ class Voice:
     async def line(self, language: str, key: str, tone: str, voice: str = "") -> Path:
         """Only lines, tones and voices listed in this app can be asked for, so a visitor can't spend credits on their own text."""
         text, (how, style, _) = LINES[key][language], TONES[tone]
+        return await self._keep(language, text, how, VOICES[language][voice or next(iter(VOICES[language]))][style])
+
+    async def fixed(self, language: str, key: str, voice: str = "") -> Path:
+        """A safety line. These are made once too, so they don't wait for the network in an emergency."""
+        how, style, _ = TONES["strict" if key == "alarm" else "steady"]
+        return await self._keep(language, FIXED[key][language], how, VOICES[language][voice or next(iter(VOICES[language]))][style])
+
+    async def reply(self, language: str, text: str, voice: str = "") -> bytes:
+        """What the coach answers in a conversation. Not kept on disk: it is about one person."""
+        how, style, _ = TONES["steady"]
         speaker = VOICES[language][voice or next(iter(VOICES[language]))][style]
+        return await self._make(self._ask(language, text, speaker), how)
+
+    def _ask(self, language: str, text: str, speaker: str) -> dict:
+        return {"model": self.model, "text": text, "language_code": language, "speaker": speaker,
+                "speech_sample_rate": 24000, "output_audio_codec": "wav"}
+
+    async def _keep(self, language: str, text: str, how: dict, speaker: str) -> Path:
         name = hashlib.sha256(f"{self.model}|{speaker}|{language}|{text}|{how}".encode()).hexdigest()[:20]
         path = self.folder / f"{name}.wav"
         async with self.locks.setdefault(path, asyncio.Lock()):
             if not path.exists():
-                ask = {"model": self.model, "text": text, "language_code": language, "speaker": speaker,
-                       "speech_sample_rate": 24000, "output_audio_codec": "wav"}
-                sound = await self._make(ask, how)
+                sound = await self._make(self._ask(language, text, speaker), how)
                 path.parent.mkdir(parents=True, exist_ok=True)
                 part = path.with_suffix(".part")
                 part.write_bytes(sound)
                 part.replace(path)
         return path
+
+    async def hear(self, wav: bytes) -> dict:
+        """What someone said, by Saaras. Hindi and English can be mixed in one sentence."""
+        body = await self._post("/speech-to-text", files={"file": ("said.wav", wav, "audio/wav")}, data={
+            "model": "saaras:v4", "mode": "codemix", "language_code": "unknown",
+            "keyterms": json.dumps(["Agla Rep", "squat", "bench press", "shoulder press", "reps", "RPE", "protein", "paneer", "creatine"])})
+        return {"text": str(body.get("transcript") or "").strip()[:400]}
+
+    async def think(self, request: dict) -> dict:
+        """An answer from Sarvam 105B."""
+        return await self._post("/v2/chat/completions", json=request)
+
+    async def _post(self, path: str, **kw) -> dict:
+        for attempt in range(3):
+            async with self.gate:
+                try:
+                    r = await self.http.post(path, timeout=25, **kw)
+                except httpx.TransportError as e:
+                    raise VoiceError("Couldn't reach Sarvam. Check the connection.") from e
+            if r.is_success:
+                return r.json()
+            if (r.status_code != 429 and r.status_code < 500) or attempt == 2:
+                break
+            await asyncio.sleep(attempt + 1)
+        print(f"sarvam {path} {r.status_code}: {r.text[:300]}")
+        raise VoiceError(MESSAGES.get(r.status_code, "Sarvam had a problem. Try again."))
 
     async def _make(self, ask: dict, how: dict) -> bytes:
         tries = 0

@@ -7,6 +7,30 @@ A gym coach that talks between reps. Upload a video of your set and press play. 
 
 ![Sketch of the main screen](docs/main-screen-sketch.png)
 
+
+## Train live, talk, and get help
+
+Press **Use the camera** and put the phone or laptop where it can see your whole body. It works in a phone's browser too, on a secure (https) page.
+
+- **Every rep is called live**, with the same coach as for videos. The set ends by itself when you stop.
+- **Between sets it listens.** It asks how hard the set felt, answers questions about the set from what it measured, and helps with training, food and recovery, in English, Hindi or a mix. It refuses other topics. Saaras hears, Sarvam 105B answers, Bulbul speaks.
+- **It watches for trouble** the whole time the camera is on: stuck under the weight for 6 seconds, a sudden fall, lying still, or dropping out of view. It asks "Are you okay?" and counts down from 10. A clear yes stops it. Anything else sounds a siren and messages your contact.
+
+| You mention | What happens |
+| --- | --- |
+| Ordinary soreness | Rest and recovery advice |
+| Joint pain, sharp or lasting pain, dizziness, a medical condition | It won't guess. See a doctor or physiotherapist |
+| Chest pain, fainting, numbness | Stop, call 112, and it offers to alert your contact |
+| Steroids, crash diets, an eating problem | A fixed, careful reply, never tips |
+
+These rules run before the language model and have fixed replies, so the model can't talk them down. See `live/safety.py`.
+
+**The contact.** Alerts go to one person who agreed to it, set in `.env`, by WhatsApp and Telegram at the same time. A device needs the PIN to send one. Without it, visitors see the siren and a preview. WhatsApp only delivers free text within 24 hours of the contact's last message to the number, unless you add an approved template.
+
+**It can be wrong.** On 44 real clips it asked once, for someone who really did drop to the floor. Being stuck, fainting and being pinned have only been tested on a simulated body. On the bench it notices a pinned bar, not fainting. It never replaces a spotter or safety bars. The Hindi safety lines still need a native check.
+
+Joint positions go to the coach's server, never the picture. What you say is sent to Sarvam.
+
 ## Run it
 
 ```bash

@@ -59,9 +59,56 @@ function strained(source, amount) {
   source.connect(push).connect(grit).connect(chest).connect(bite).connect(squeeze).connect(out).connect(audio.destination);
 }
 
+/* One line from a web address, with this browser's voice as the fallback. Resolves when it has been said. */
+const ready = new Map();
+export async function fetchLine(url) {
+  wake();
+  if (!ready.has(url)) {
+    const r = await fetch(url);
+    if (!r.ok) throw new Error("no voice");
+    ready.set(url, await audio.decodeAudioData(await r.arrayBuffer()));
+  }
+  return ready.get(url);
+}
+export async function sayLine(url, text, language, keep = false) {
+  let sound = null;
+  try { if (url) sound = await fetchLine(url); } catch { /* fall back to the browser's voice */ }
+  if (!keep) ready.delete(url);
+  silence();
+  return new Promise(done => {
+    let over = () => { over = () => {}; playing = null; done(); };
+    if (sound) {
+      playing = audio.createBufferSource(); playing.buffer = sound; playing.onended = () => over();
+      playing.connect(audio.destination); playing.start(0, quiet(sound));
+      setTimeout(() => over(), sound.duration * 1000 + 800);
+    } else if (window.speechSynthesis) {
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = language; u.onend = u.onerror = () => over();
+      playing = u; speechSynthesis.speak(u);
+      setTimeout(() => over(), 2500 + text.length * 90);   // some browsers never say they are done
+    } else over();
+  });
+}
+
+/* A siren made here, so it needs no network and no file. Returns a function that stops it. */
+export function siren() {
+  wake();
+  const tone = audio.createOscillator(), sweep = audio.createOscillator(), depth = audio.createGain(), out = audio.createGain();
+  tone.type = "square"; tone.frequency.value = 950; sweep.frequency.value = 1.6; depth.gain.value = 420; out.gain.value = .55;
+  sweep.connect(depth).connect(tone.frequency); tone.connect(out).connect(audio.destination);
+  tone.start(); sweep.start();
+  return { quieter: on => out.gain.setTargetAtTime(on ? .06 : .55, audio.currentTime, .05), stop: () => { tone.stop(); sweep.stop(); } };
+}
+export function beep(high = false) {
+  wake();
+  const o = audio.createOscillator(), g = audio.createGain();
+  o.frequency.value = high ? 1320 : 880; g.gain.setValueAtTime(.25, audio.currentTime); g.gain.exponentialRampToValueAtTime(.001, audio.currentTime + .18);
+  o.connect(g).connect(audio.destination); o.start(); o.stop(audio.currentTime + .2);
+}
+
 export function silence() {
   queue = [];
-  if (playing) { playing.onended = null; playing.stop?.(); playing = null; }
+  if (playing) { playing.onended = null; try { playing.stop?.(); } catch { /* already over */ } playing = null; }
   window.speechSynthesis?.cancel();
 }
 
