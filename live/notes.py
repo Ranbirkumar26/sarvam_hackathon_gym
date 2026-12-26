@@ -25,18 +25,23 @@ QUESTIONS = {
     "medical": {"type": "noul", "instructions": "Is the speaker describing their own pain, injury or illness that a doctor or physiotherapist should look at?",
                 "criteria": {"true": "Joint, sharp, lasting or unexplained pain, an injury, an illness or a pregnancy",
                              "false": "Ordinary muscle soreness, tiredness, or a question with no symptom"}},
+    "gym": {"type": "noul", "instructions": "Would a gym coach be expected to talk about this with a client?",
+            "criteria": {"true": "Exercise, technique, training plans, the client's last set, food and nutrition, body weight, sleep, soreness, "
+                                 "recovery, motivation, a greeting, thanks, or a short follow-up",
+                         "false": "News, sport results, coding, homework, politics, films, travel, or anything else unrelated to training"}},
 }
-EMERGENCY, MEDICAL = 0.6, 0.75      # a missed emergency costs more than a needless warning
+EMERGENCY, MEDICAL, GYM = 0.6, 0.75, 0.35      # a missed emergency costs more than a needless warning
 
 
-async def prism(voice: Voice, text: str) -> str:
-    """"red", "doctor" or "none". A failure is "none": the fixed rules have already run and don't need it."""
+async def prism(voice: Voice, text: str) -> tuple[str, bool | None]:
+    """The level ("red", "doctor" or "none"), and whether it is something a gym coach talks about.
+    A failure is ("none", None): the fixed rules have already run and don't need this."""
     try:
         body = await asyncio.wait_for(voice._post("/v2/systemone", json={"model": "sarvam-prism", "state": text, "questions": QUESTIONS}), 6)
         chance = {k: float(body["answers"][k]["noul"]) for k in QUESTIONS}
     except (VoiceError, KeyError, TypeError, ValueError, TimeoutError):
-        return "none"
-    return "red" if chance["emergency"] >= EMERGENCY else "doctor" if chance["medical"] >= MEDICAL else "none"
+        return "none", None
+    return ("red" if chance["emergency"] >= EMERGENCY else "doctor" if chance["medical"] >= MEDICAL else "none"), chance["gym"] >= GYM
 
 
 # Mayura

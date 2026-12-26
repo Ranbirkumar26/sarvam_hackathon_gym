@@ -60,11 +60,11 @@ def say(**kw):
 
 def test_the_model_can_raise_concern_but_its_own_words_are_not_used_then():
     assert say(level="red", reply="Just stretch it out.")["reply"] == safety.FIXED["red"]["en-IN"]
-    assert say(level="doctor", topic="other")["key"] == "doctor"
+    assert say(level="doctor", reply="OFF_TOPIC")["key"] == "doctor"
 
 
 def test_off_topic_crash_diets_and_nonsense_are_replaced():
-    assert say(topic="other", reply="The capital is Paris.")["key"] == "off_topic"
+    assert say(reply="OFF_TOPIC")["key"] == "off_topic"
     assert say(topic="food", reply="Eat 900 calories a day.")["key"] == "crash_diet"
     assert say(topic="food", reply="Aim for 1,200 kcal daily.")["key"] == "crash_diet"
     assert say(topic="food", reply="Do a water fast on Monday.")["key"] == "crash_diet"

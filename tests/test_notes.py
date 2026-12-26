@@ -35,15 +35,15 @@ def sarvam(monkeypatch, tmp_path):
     return v
 
 
-def odds(emergency, medical):
-    return {"answers": {"emergency": {"type": "noul", "noul": emergency}, "medical": {"type": "noul", "noul": medical}}}
+def odds(emergency, medical, gym=.9):
+    return {"answers": {"gym": {"type": "noul", "noul": gym}, "emergency": {"type": "noul", "noul": emergency}, "medical": {"type": "noul", "noul": medical}}}
 
 
 @pytest.mark.parametrize("reply,level", [(odds(.9, .2), "red"), (odds(.1, .9), "doctor"), (odds(.1, .2), "none"), ({"answers": {}}, "none"),
                                          (odds("x", None), "none"), (400, "none")])
 def test_prism_sorts_by_probability_and_never_breaks_the_chat(sarvam, reply, level):
     sarvam.say["/v2/systemone"] = reply
-    assert asyncio.run(notes.prism(sarvam, "something odd")) == level
+    assert asyncio.run(notes.prism(sarvam, "something odd"))[0] == level
 
 
 def test_prism_catches_what_the_rules_and_the_chat_model_missed(sarvam):
@@ -53,6 +53,22 @@ def test_prism_catches_what_the_rules_and_the_chat_model_missed(sarvam):
         {"topic": "fitness", "level": "none", "reply": "Walk it off."})}}]}}
     r = TestClient(server.app).post("/api/talk", json={"text": text}).json()
     assert r["key"] == "red" and "112" in r["reply"]
+
+
+def chat(*replies):
+    return [{"choices": [{"message": {"content": json.dumps({"level": "none", "reply": r})}}]} for r in replies]
+
+
+def test_prism_decides_what_is_off_topic(sarvam):
+    c = TestClient(server.app)
+    ask = lambda t: c.post("/api/talk", json={"text": t}).json()  # noqa: E731
+    sarvam.say |= {"/v2/systemone": odds(0, 0, .05), "/v2/chat/completions": chat("Paris.")}
+    assert ask("capital of France")["key"] == "off_topic"
+    # The chat model refuses a normal question, as it really did: it is asked again without that rule.
+    sarvam.say |= {"/v2/systemone": odds(0, 0, .97), "/v2/chat/completions": chat("OFF_TOPIC", "Have dal and rice.")}
+    assert ask("what should I eat after a workout")["reply"] == "Have dal and rice."
+    sarvam.say |= {"/v2/systemone": 400, "/v2/chat/completions": chat("OFF_TOPIC")}
+    assert ask("capital of France")["key"] == "off_topic"
 
 
 def test_prism_still_warns_when_the_chat_model_is_down(sarvam):

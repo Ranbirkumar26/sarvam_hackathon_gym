@@ -219,13 +219,21 @@ async def converse(request: Request):
             return refuse(429, "That's a lot of talking for one hour. Take a break and try later.")
         try:
             # Prism looks for danger while Sarvam 105B writes the answer. Either can raise the alarm.
-            prism, body = await asyncio.gather(notes.prism(voice, turn.text), voice.think(talk.request(turn, language)), return_exceptions=True)
-            if prism in ("red", "doctor"):
-                answer = talk.fixed(prism, language, prism)
+            # Prism also decides what is off topic: it is far better at that than the chat model.
+            (level, gym), body = await asyncio.gather(notes.prism(voice, turn.text), voice.think(talk.request(turn, language)), return_exceptions=True)
+            if level in ("red", "doctor"):
+                answer = talk.fixed(level, language, level)
+            elif gym is False:
+                answer = talk.fixed("off_topic", language)
             elif isinstance(body, BaseException):
                 raise body
             else:
-                answer = talk.check(talk.answer_in(body), language, safety.level(turn.text))
+                said = talk.answer_in(body)
+                if gym and (said is None or talk.refused(said)):
+                    said = talk.answer_in(await voice.think(talk.request(turn, language, limit=False)))
+                answer = talk.check(said, language, safety.level(turn.text))
+                if answer["key"] == "trouble":
+                    print("no usable answer:", str(body)[:400])
         except VoiceError as e:
             return refuse(502, str(e))
     if answer["key"]:
