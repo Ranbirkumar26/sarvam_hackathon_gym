@@ -569,6 +569,65 @@ async function hear(wait) {
   } catch (e) { $("hearing").textContent = e.message || "That didn't work. Tap to try again."; }
 }
 
+/* A set said out loud, for when the camera wasn't on. Sarvam Dictate turns it into numbers. */
+async function logSet() {
+  if (micOn) return ears.stop();
+  if (!info.voice) return $("hearing").textContent = "Logging by voice needs a Sarvam key.";
+  try { wake(); if (!await openEars()) throw 0; } catch { return $("hearing").textContent = "The microphone is blocked. Allow it in the address bar."; }
+  silence(); hearing(true, "Say it like: bench, 60 kilos, 8 reps, felt like an 8.");
+  const sound = await ears.listen(8);
+  hearing(false, sound ? "Writing it down…" : "I didn't hear anything. Tap to try again.");
+  if (!sound || active()) return;
+  try {
+    const r = await fetch("api/log", { method: "POST", body: sound }), got = await r.json();
+    if (!r.ok) throw new Error(got.error);
+    if (!got.lift || !got.reps) return $("hearing").textContent = `I heard "${got.said}". Say the exercise (squat, shoulder press or bench press) and the reps.`;
+    const rpe = got.effort ?? 7;
+    remember({ lift: got.lift, weight: got.weight || 0, source: `said ${Date.now()}`, done: got.reps, target: got.reps, bad: 0, rpe });
+    lastSet = { lift: got.lift, done: got.reps, target: got.reps, rpe, faults: {} };
+    $("hearing").textContent = `Logged: ${info.exercises[got.lift]}, ${got.weight ? `${got.weight} kg, ` : ""}${got.reps} reps${got.effort ? `, effort ${got.effort}` : ""}.`;
+    suggest();
+  } catch (e) { $("hearing").textContent = e.message || "That didn't work. Tap to try again."; }
+}
+
+/* A photo of a training plan or diet chart, read by Sarvam Document AI. Kept in this browser only. */
+let myPlan = null;
+try { myPlan = JSON.parse(store.get("my plan") || "null"); } catch { /* not readable: start without one */ }
+
+async function readPlan(file) {
+  if (!file) return;
+  $("hearing").textContent = "Reading your plan. This can take up to a minute.";
+  try {
+    const r = await fetch("api/read-plan", { method: "POST", body: file }), got = await r.json();
+    if (!r.ok) throw new Error(got.error);
+    if (!got.exercises.length && !got.meals.length) throw new Error("I couldn't find exercises or meals in that. Try a sharper photo.");
+    myPlan = got; store.set("my plan", JSON.stringify(got));
+    $("hearing").textContent = "Got your plan. Check it, then ask me about it.";
+    showPlan();
+  } catch (e) { $("hearing").textContent = e.message || "That didn't work. Try again."; }
+}
+
+function showPlan() {
+  const box = $("planBox");
+  box.hidden = !myPlan; box.textContent = "";
+  if (!myPlan) return;
+  const make = (tag, text, more = {}) => Object.assign(document.createElement(tag), { textContent: text, ...more });
+  const list = document.createElement("ul");
+  for (const e of myPlan.exercises) {
+    const li = document.createElement("li");
+    li.append(make("span", [e.day, e.name, e.sets && e.reps ? `${e.sets} × ${e.reps}` : e.reps ? `${e.reps} reps` : "", e.weight ? `${e.weight} kg` : ""].filter(Boolean).join(", ")));
+    if (e.lift && e.reps) li.append(make("button", "Use for my next set", { onclick: () => {
+      const radio = document.querySelector(`#lifts input[value="${e.lift}"]`);
+      if (!radio.checked) radio.click();
+      $("weight").value = e.weight || ""; $("weight").onchange(); $("target").value = e.reps; $("target").onchange?.();
+      $("hearing").textContent = `Set up: ${info.exercises[e.lift]}, ${e.reps} reps.`;
+    } }));
+    list.append(li);
+  }
+  for (const m of myPlan.meals) { const li = document.createElement("li"); li.append(make("span", [m.meal, m.food].filter(Boolean).join(": "))); list.append(li); }
+  box.append(make("strong", "Your plan"), list, make("button", "Remove it", { onclick: () => { myPlan = null; store.set("my plan", "null"); showPlan(); } }));
+}
+
 const START = /^\W*(?:(?:ok(?:ay)?|let'?s|haan|chalo|yes)\W+)?(?:start|begin|go|next set|ready|shuru)(?:\s+(?:the\s+)?(?:next\s+)?(?:set|karo|karte hain))?\W*$|^\s*(?:चलो\s+)?(?:स्टार्ट|शुरू|अगला सेट)(?:\s+(?:करो|करते हैं))?[\s।.!]*$/i;
 const YES = /\b(?:yes|yeah|yep|please|haa?n|ok(?:ay)?|sure)\b|हाँ|हां/i;
 
@@ -582,7 +641,7 @@ async function heard(text, said, aloud) {
   asking = false;
   $("hearing").textContent = "Thinking…";
   const r = await fetch("api/talk", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
-    text, history: history_.slice(0, -1), goal: $("goal").value, food: $("food").value, last: lastSet }) });
+    text, history: history_.slice(0, -1), goal: $("goal").value, food: $("food").value, last: lastSet, plan: myPlan }) });
   const answer = await r.json();
   if (!r.ok) throw new Error(answer.error);
   if (answer.level === "sos") return ring("asked");
@@ -614,6 +673,8 @@ $("type").onsubmit = async e => {
   $("typed").value = ""; wake();
   try { await heard(text, null, false); } catch (x) { $("hearing").textContent = x.message || "That didn't work. Try again."; }
 };
+$("log").onclick = logSet;
+$("planFile").onchange = e => { readPlan(e.target.files[0]); e.target.value = ""; };
 $("alarmOkay").onclick = okay;
 $("alarmHelp").onclick = () => ring();
 $("you").onsubmit = e => e.preventDefault();
@@ -673,5 +734,6 @@ $("contact").textContent = info.alerts.length ? `Alerts go to one contact by ${i
   : "No contact is set up on this copy of the app. The siren still sounds, and you'll see the message a contact would get.";
 $("testAlert").onclick = async () => { $("contact").textContent = "Sending…"; $("contact").textContent = outcome(await tell("test")); };
 $("talk").hidden = false;
+showPlan();
 reset();
 suggest();

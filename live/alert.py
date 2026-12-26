@@ -52,6 +52,8 @@ class Alerts:
         self.telegram = {k: get(f"TELEGRAM_{k}", "") for k in ("BOT_TOKEN", "CHAT_ID")}
         self.http = httpx.AsyncClient(timeout=15, transport=transport)
         self.clock = clock
+        self.language = get("ALERT_LANGUAGE", "")
+        self.local: dict[str, str] = {}     # the messages in the contact's language, by Mayura
         self.sent: deque[float] = deque()
         self.wrong: deque[float] = deque()
 
@@ -85,6 +87,8 @@ class Alerts:
         if self._recent(self.sent) >= PER_HOUR + (reason == "safe") * 2:   # leave room to say it's over
             return {"sent": [], "failed": self.ways, "preview": text, "why": "too many alerts this hour"}
         self.sent.append(self.clock())
+        if self.local.get(reason):
+            text = f"{self.local[reason]}\n\n{text}"
         ways = self.ways
         done = await asyncio.gather(*(getattr(self, f"_{w.lower()}")(text, reason) for w in ways))
         return {"sent": [w for w, ok in zip(ways, done, strict=True) if ok],

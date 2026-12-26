@@ -75,7 +75,10 @@
     <section class="talk" id="talk" hidden aria-label="Talk to the coach">
       <ol id="chat" aria-live="polite"></ol>
       <div class="talkbar"><button id="mic" class="mic">Talk to the coach</button>
+        <button id="log" class="tool">Log a set by voice</button>
+        <label class="tool">Read my plan <input type="file" id="planFile" accept="image/jpeg,image/png,application/pdf"></label>
         <form id="type"><input id="typed" maxlength="300" autocomplete="off" aria-label="Type to the coach" placeholder="or type a question"><button>Send</button></form></div>
+      <div id="planBox" hidden></div>
       <p id="hearing" role="status">What you say is sent to Sarvam to be understood. Training, food and recovery only.</p>
     </section>
     <ol class="reps" id="reps" aria-label="Reps so far"></ol>

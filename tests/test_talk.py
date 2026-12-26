@@ -158,7 +158,7 @@ def test_only_short_recordings_are_accepted(app, body):
 @pytest.mark.parametrize("body", ["[]", "{}", "null", '{"text": 5}', '{"text": "hi", "goal": "x"}', '{"text": "hi", "history": "x"}',
                                   '{"text": "hi", "last": {"lift": "squat", "done": 1e999, "target": 1, "rpe": 5}}',
                                   '{"text": "hi", "last": {"lift": "../", "done": 1}}', '{"text": "hi", "last": {"lift": "squat"}}',
-                                  "[" * 5000, '{"text": "' + "a" * 9000 + '"}'])
+                                  "[" * 5000, '{"text": "' + "a" * 17000 + '"}'])
 def test_bad_turns_are_refused(app, body):
     assert app.post("/api/talk", content=body).status_code == 422 and not app.asked
 

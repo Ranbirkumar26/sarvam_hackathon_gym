@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 
 from . import safety
 from .cues import EXERCISES, FAULTS
+from .notes import plan_facts, tidy_plan
 
 GOALS = {"": "", "muscle": "build muscle", "fat": "lose fat", "strength": "get stronger", "health": "stay healthy"}
 FOODS = {"": "", "veg": "vegetarian", "egg": "vegetarian who eats eggs", "nonveg": "eats meat and eggs", "vegan": "vegan", "jain": "Jain"}
@@ -42,6 +43,7 @@ class Turn:
     food: str = ""
     last: dict | None = None
     language: str = ""
+    plan: dict | None = None
 
     @classmethod
     def read(cls, body: dict) -> "Turn":
@@ -57,7 +59,8 @@ class Turn:
         turns = [{"role": "assistant" if h.get("who") == "coach" else "user", "content": _clean(h.get("text"), MAX_TEXT)}
                  for h in history[-MAX_TURNS:] if isinstance(h, dict) and _clean(h.get("text"), MAX_TEXT)]
         last = body.get("last")
-        return cls(text, turns, goal, food, _last(last) if last else None, language)
+        return cls(text, turns, goal, food, _last(last) if last else None, language,
+                   tidy_plan(body["plan"]) if body.get("plan") else None)
 
 
 def _clean(text: object, most: int) -> str:
@@ -89,6 +92,8 @@ def facts(turn: Turn) -> str:
                    f"effort about {d['rpe']:g} out of 10.")
         out.append("Form problems: " + "; ".join(f"{FAULT_WORDS[k]} in {v} reps" for k, v in d["faults"].items()) + "."
                    if d["faults"] else "No form problems seen.")
+    if turn.plan and (plan := plan_facts(turn.plan)):
+        out.append(plan)
     return " ".join(out) or "Nothing is known about this person yet."
 
 
@@ -108,6 +113,8 @@ def first(text: str, language: str) -> dict | None:
 
 def check(answer: object, language: str, floor: str = "none") -> dict:
     """The model's answer, made safe to say. It can raise the level, never lower it."""
+    if floor in ("red", "doctor"):
+        return fixed(floor, language, floor)
     if not isinstance(answer, dict) or not isinstance(answer.get("reply"), str):
         return fixed("trouble", language)
     if answer.get("topic") == "other" and answer.get("level") not in ("red", "doctor"):

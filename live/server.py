@@ -1,18 +1,20 @@
 """Serves the page and coaches over a socket. The video never leaves the browser: only joint positions do."""
 from __future__ import annotations
 
+import asyncio
 import json
 import math
 import os
 import secrets
 import time
 from collections import OrderedDict, defaultdict, deque
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Query, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import safety, talk
+from . import notes, safety, talk
 from .alert import REASONS, Alerts
 from .cues import EXERCISES, LANGUAGES, LEVELS, LINES, Cues, clips_for
 from .engine import LiveCoach, Point
@@ -28,7 +30,21 @@ NUMBERS = 3 * len(JOINTS)
 SAMPLE = ROOT / "data" / "sample_videos" / "real_squat_sample.mov"
 
 load_env()
-app = FastAPI(title="Agla Rep", docs_url=None, redoc_url=None)
+
+
+@asynccontextmanager
+async def starting(_: FastAPI):
+    """Has the emergency messages translated in the background, before anyone needs them."""
+    async def translate() -> None:
+        alerts.local = await notes.alerts_in(voice, alerts.language, alerts.who)
+        print(f"alerts also in {alerts.language}: {len(alerts.local)} of {len(REASONS)}")
+    task = asyncio.create_task(translate()) if alerts.language and alerts.ways else None
+    yield
+    if task:
+        task.cancel()
+
+
+app = FastAPI(title="Agla Rep", docs_url=None, redoc_url=None, lifespan=starting)
 voice = Voice()
 alerts = Alerts()
 MAX_SOUND = 1_100_000      # bytes: 30 seconds of 16 kHz speech, which is Sarvam's limit, and a little more
@@ -86,7 +102,7 @@ async def read_body(request: Request, most: int) -> bytes | None:
 
 
 async def read_json(request: Request) -> dict | None:
-    raw = await read_body(request, 8000)
+    raw = await read_body(request, 16000)
     try:
         body = json.loads(raw) if raw else None
     except (ValueError, RecursionError):
@@ -202,7 +218,14 @@ async def converse(request: Request):
         if not limit.take(visitor(request)):
             return refuse(429, "That's a lot of talking for one hour. Take a break and try later.")
         try:
-            answer = talk.check(talk.answer_in(await voice.think(talk.request(turn, language))), language, safety.level(turn.text))
+            # Prism looks for danger while Sarvam 105B writes the answer. Either can raise the alarm.
+            prism, body = await asyncio.gather(notes.prism(voice, turn.text), voice.think(talk.request(turn, language)), return_exceptions=True)
+            if prism in ("red", "doctor"):
+                answer = talk.fixed(prism, language, prism)
+            elif isinstance(body, BaseException):
+                raise body
+            else:
+                answer = talk.check(talk.answer_in(body), language, safety.level(turn.text))
         except VoiceError as e:
             return refuse(502, str(e))
     if answer["key"]:
@@ -214,6 +237,41 @@ async def converse(request: Request):
             replies.popitem(last=False)
         answer["sound"] = f"said/{ticket}.wav"
     return answer
+
+
+@app.post("/api/log")
+async def log_set(request: Request):
+    """A spoken set, like "bench, 60 kilos, 8 reps", as numbers. Sarvam Dictate does both steps in one call."""
+    sound = await read_body(request, MAX_SOUND)
+    if problem := paid(request, sound is not None and len(sound) >= 1000 and sound[:4] == b"RIFF" and sound[8:12] == b"WAVE", "That isn't a recording."):
+        return problem
+    try:
+        return await notes.dictate(voice, sound)
+    except VoiceError as e:
+        return refuse(502, str(e))
+
+
+@app.post("/api/read-plan")
+async def read_plan(request: Request):
+    """A photo or PDF of a training plan or diet chart, read by Document AI. Nothing is kept here."""
+    data = await read_body(request, notes.MAX_FILE)
+    if problem := paid(request, data is not None and notes.kind(data) is not None, "Use a photo (JPG or PNG) or a PDF, up to 8 MB."):
+        return problem
+    try:
+        return await notes.read_plan(voice, data)
+    except VoiceError as e:
+        return refuse(502, str(e))
+
+
+def paid(request: Request, good: bool, why: str) -> JSONResponse | None:
+    """The checks before anything that spends credits. None means go ahead."""
+    if not ours(request.headers):
+        return refuse(403, "Use the app's own page.")
+    if not voice.key:
+        return refuse(503, "This needs a Sarvam key in .env.")
+    if not good:
+        return refuse(422, why)
+    return None if limit.take(visitor(request)) else refuse(429, "That's a lot for one hour. Take a break and try later.")
 
 
 @app.get("/said/{ticket}.wav")

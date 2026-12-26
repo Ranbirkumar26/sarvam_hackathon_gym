@@ -50,6 +50,11 @@ main { display: grid; grid-template-columns: minmax(0, 1.55fr) clamp(5.5rem, 8vw
 .talkbar { display: flex; flex-wrap: wrap; gap: .6rem; margin: .75rem 0 .5rem; }
 .mic { background: var(--blue); color: #fff; border: 0; border-radius: 6px; font-weight: 600; padding: .65rem 1.1rem; cursor: pointer; }
 .mic.on { background: var(--red); }
+.tool { background: var(--sheet); border: 1px solid var(--line); border-radius: 6px; padding: .6rem .9rem; cursor: pointer; font: inherit; }
+.tool:hover { border-color: var(--ink); } .tool:focus-within { outline: 3px solid var(--blue); } .tool input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+#planBox { background: #fff; border-radius: 6px; padding: .75rem 1rem; margin-bottom: .5rem; } #planBox ul { list-style: none; padding: 0; margin: .4rem 0; }
+#planBox li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem .75rem; padding: .3rem 0; border-top: 1px solid var(--line); }
+#planBox button { background: none; border: 0; color: var(--blue); text-decoration: underline; cursor: pointer; font: inherit; padding: .2rem 0; }
 #type { display: flex; flex: 1; min-width: 14rem; } #typed { flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: 4px 0 0 4px; padding: .5rem .7rem; background: var(--sheet); }
 #type button { border: 1px solid var(--line); border-left: 0; border-radius: 0 4px 4px 0; background: var(--sheet); padding: 0 .9rem; cursor: pointer; }
 #hearing { color: var(--soft); font-size: .9375rem; }

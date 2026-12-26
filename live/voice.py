@@ -90,14 +90,26 @@ class Voice:
         return await self._post("/v2/chat/completions", json=request)
 
     async def _post(self, path: str, **kw) -> dict:
+        return await self._call("POST", path, **kw)
+
+    async def _get(self, path: str) -> dict:
+        return await self._call("GET", path)
+
+    async def _call(self, method: str, path: str, **kw) -> dict:
         for attempt in range(3):
             async with self.gate:
                 try:
-                    r = await self.http.post(path, timeout=25, **kw)
+                    r = await self.http.request(method, path, timeout=25, **kw)
                 except httpx.TransportError as e:
                     raise VoiceError("Couldn't reach Sarvam. Check the connection.") from e
             if r.is_success:
-                return r.json()
+                try:
+                    body = r.json()
+                except ValueError:
+                    body = None
+                if isinstance(body, dict):
+                    return body
+                raise VoiceError("Sarvam sent something unexpected. Try again.")
             if (r.status_code != 429 and r.status_code < 500) or attempt == 2:
                 break
             await asyncio.sleep(attempt + 1)

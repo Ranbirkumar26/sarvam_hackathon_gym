@@ -23,6 +23,18 @@ Press **Use the camera** and put the phone or laptop where it can see your whole
 | Chest pain, fainting, numbness | Stop, call 112, and it offers to alert your contact |
 | Steroids, crash diets, an eating problem | A fixed, careful reply, never tips |
 
+**Sarvam products, each with one job**
+
+| Product | Job |
+| --- | --- |
+| Text to speech | The coach's voice, with a tone for each situation |
+| Saaras | Hears you between sets, in English, Hindi or a mix |
+| Sarvam 105B, on Token Factory | Answers questions, using what the camera measured |
+| Prism | A second check for emergencies beside the fixed rules, by probability |
+| Mayura | Puts the emergency alert in your contact's language (`ALERT_LANGUAGE`) |
+| Dictate | "Bench, 60 kilos, 8 reps" becomes a logged set |
+| Document AI | Reads a photo of a training plan or diet chart, and sets up your next set from it |
+
 These rules run before the language model and have fixed replies, so the model can't talk them down. See `live/safety.py`.
 
 **The contact.** Alerts go to one person who agreed to it, set in `.env`, by WhatsApp and Telegram at the same time. A device needs the PIN to send one. Without it, visitors see the siren and a preview. WhatsApp only delivers free text within 24 hours of the contact's last message to the number, unless you add an approved template.
