@@ -17,11 +17,13 @@ from fastapi.testclient import TestClient  # noqa: E402
 from starlette.websockets import WebSocketDisconnect  # noqa: E402
 
 from live import server  # noqa: E402
-from live.cues import EXERCISES, FAULTS, LANGUAGES, LINES, WHY, Cues, lines_for, tone  # noqa: E402
+from live.cues import EXERCISES, FAULTS, LANGUAGES, LEVELS, LINES, WHY, Cues, clips_for  # noqa: E402
 from live.engine import LiveCoach, Rep  # noqa: E402
 from live.press import PressCoach  # noqa: E402
 from live.server import JOINTS  # noqa: E402
-from live.voice import TONES, VOICES, Voice, VoiceError  # noqa: E402
+from live.effort import Effort, zone  # noqa: E402
+from live.tones import TONES, VOICES, strain  # noqa: E402
+from live.voice import Voice, VoiceError  # noqa: E402
 
 REAL = json.loads((Path(__file__).parent / "data" / "real_squat_poses.json").read_text())
 
@@ -53,6 +55,10 @@ def squat(t0=0.0, *, view=90, fps=30, down=1.2, up=1.2, rest=1.0, thigh=-5, lean
                     (.95 if feet else .2) if name == "ankle" else .95)
         out.append((t0 + i / fps, frame))
     return out
+
+
+def keys(cue):
+    return [c["key"] for c in cue["clips"]]
 
 
 def coach_on(*squats):
@@ -150,7 +156,7 @@ def test_each_press_fault_is_found_and_the_next_clean_rep_praised(exercise, faul
     found = [c["issue"] for _, c in said]
     assert found[0] is None and found[1 + twice] == fault and found[-1] is None
     assert set(found) == {None, fault}
-    assert "fixed" in [c["key"] for _, c in said[2:]]
+    assert ["fixed"] in [keys(c) for _, c in said[2:]]
 
 
 def test_leaning_back_is_seen_from_the_side_only():
@@ -177,12 +183,6 @@ def test_a_video_cut_just_before_the_last_rep_is_home_still_counts_it(exercise):
         assert coach.reps == []
         coach.end()
         assert len(coach.reps) == reps
-
-
-def test_one_slow_press_is_not_called_tired_but_a_slow_run_is():
-    _, said = pressed("bench", {}, {}, {}, dict(up=2.2), {}, dict(up=1.8), dict(up=2.6))
-    assert [c["issue"] for _, c in said] == [None] * 6 + ["spent"]
-    assert said[-1][1]["key"] == "bench_spent_1"
 
 
 @pytest.mark.parametrize("gap", [.1, .15, .2, .3])
@@ -249,7 +249,7 @@ def test_each_fault_is_found_and_a_clean_rep_is_not_blamed(fault, kw):
     clean = {"view": kw.get("view", 90)}
     _, said = coach_on(clean, {**clean, **kw}, clean)
     assert [c["issue"] for c in said] == [None, fault, None]
-    assert said[2]["key"] == "fixed"
+    assert keys(said[2]) == ["fixed"]
 
 
 @pytest.mark.parametrize("view", [0, 20, 45, 70, 90])
@@ -263,14 +263,112 @@ def test_knees_are_not_judged_without_feet():
     assert not coach.checks["knees"] and [c["issue"] for c in said] == [None, None]
 
 
-def test_slowing_down_then_spent():
-    _, said = coach_on({}, {}, {}, dict(up=1.9), dict(up=2.8))
-    assert [c["issue"] for c in said] == [None, None, None, "slowing", "spent"]
+def rep_of(number, up=1.0, issues=(), **kw):
+    return Rep(number, 0, 1, 2, 1, up, 0, 0, lean=40, knees=.5, issues=list(issues), **kw)
 
 
-def test_repeated_fault_changes_the_cue():
-    _, said = coach_on(*[dict(lean=62)] * 4)
-    assert [c["key"] for c in said] == ["lean_1", "lean_2", "lean_2", "lighter"]
+def a_set(ups, *, exercise="squat", target=8, level="strict", adjust=0, faults=()):
+    """Runs a set of reps that took `ups` seconds to lift. `faults` maps rep number to a fault."""
+    cues, faults = Cues(exercise, target, level, adjust), dict(faults)
+    said = [cues.choose(rep_of(n, up, [faults[n]] if n in faults else [])) for n, up in enumerate(ups, 1)]
+    return cues, said
+
+
+EASY, HARD = [1.0] * 5, [1.0, 1.0, 1.0, 1.3, 1.8, 2.2]
+
+
+def test_effort_rises_as_reps_slow_down_and_ignores_one_odd_rep():
+    effort = Effort()
+    felt = [effort.add(rep_of(n, up)) for n, up in enumerate([1, 1, 1, 1.2, 1.45, 1.75, 2.2, 2.8], 1)]
+    assert felt == sorted(felt) and zone(felt[0]) == "low" and zone(felt[4]) == "medium" and felt[-1] == 10
+    arms = Effort("bench")
+    assert zone([arms.add(rep_of(n, up)) for n, up in enumerate([.5, .5, .5, 1.3], 1)][-1]) != "high"
+
+
+def test_effort_follows_what_the_lifter_said_before():
+    assert Effort(adjust=2).add(rep_of(1)) == Effort().add(rep_of(1)) + 2
+    assert Effort(adjust=99).rpe <= 10
+
+
+def test_easy_reps_are_counted_and_hard_ones_are_shouted_through():
+    _, said = a_set(HARD, target=8)
+    assert said[1]["clips"][0]["tone"] == "count" and said[1]["zone"] == "low"
+    assert [c["tone"] for c in said[-1]["clips"]] == ["hype"] and keys(said[-1]) == ["hype_two"]
+    assert said[-1]["clips"][0]["strain"] > .7
+
+
+def test_medium_effort_is_confident_not_shouted():
+    _, said = a_set([1, 1, 1, 1.45], target=12)
+    assert said[-1]["zone"] == "medium"
+    assert [c["tone"] for c in said[-1]["clips"]] == ["count", "steady"]
+    assert all(c["strain"] == 0 for c in said[-1]["clips"])
+
+
+def test_the_harder_it_gets_the_more_strain_in_the_voice():
+    assert strain("hype", 8.5) < strain("hype", 9.5) < strain("hype", 10) <= 1
+    assert strain("count", 10) == strain("rest", 10) == 0
+
+
+def test_wrong_form_is_corrected_then_scolded():
+    _, said = a_set(EASY, faults={1: "lean", 2: "lean", 3: "lean", 4: "lean"})
+    assert [keys(c) for c in said[:4]] == [["lean_1"], ["lean_2"], ["again_strict", "lean_2"], ["again_strict", "lighter"]]
+    assert said[0]["clips"][0]["tone"] == "fix" and said[2]["clips"][0]["tone"] == "scold_strict"
+    _, said = a_set(EASY, level="savage", faults={1: "lean", 2: "lean"})
+    assert keys(said[1])[0] == "again_savage"
+
+
+def test_wrong_form_at_high_effort_is_fixed_strictly_then_ends_the_set():
+    cues, said = a_set([1, 1, 1, 1.4, 1.75, 1.75], target=10, faults={5: "lean", 6: "lean"})
+    assert said[4]["zone"] == "high"
+    assert [(c["key"], c["tone"]) for c in said[4]["clips"]] == [("lean_1", "strict"), ("then_push", "hype")]
+    assert keys(said[5]) == ["form_stop"]
+    assert keys(cues.verdict()) == ["sloppy_strict"], "they stopped because they were told to: no scolding for reps"
+
+
+@pytest.mark.parametrize("level", list(LEVELS))
+def test_quitting_early_is_scolded_but_running_out_of_strength_is_respected(level):
+    lazy = a_set(EASY, target=10, level=level)[0].verdict()
+    assert keys(lazy) == [f"missed_low_{level}"] and lazy["mood"] == "scold"
+    worked = a_set(HARD, target=10, level=level)[0].verdict()
+    assert keys(worked) == ["missed_high"] and worked["mood"] == "proud"
+    assert keys(a_set([1, 1, 1, 1.45], target=10, level=level)[0].verdict()) == ["missed_mid"]
+
+
+def test_target_reached_is_called_once_and_matches_the_effort():
+    for ups, key in ((EASY, "target_low"), ([1, 1, 1, 1.45], "target_mid"), (HARD, "target_high")):
+        cues, said = a_set(ups, target=len(ups))
+        assert keys(said[-1]) == [key]
+        verdict = cues.verdict()
+        assert keys(verdict) == [key] and verdict["silent"]
+
+
+def test_reaching_the_target_with_bad_form_is_no_success():
+    verdict = a_set(EASY, target=5, faults={2: "lean", 3: "shallow", 5: "knees"})[0].verdict()
+    assert keys(verdict) == ["sloppy_strict"] and not verdict["silent"]
+
+
+def test_a_spent_lifter_is_told_to_stop_at_once_on_the_bench():
+    ups = [.5, .5, .5, .65, .85, 1.1]
+    _, said = a_set(ups, exercise="bench", target=12, adjust=0)
+    stop = [keys(c) for c in said].index(["bench_spent_1"])
+    assert said[stop]["rpe"] >= 9.5 and said[stop]["clips"][0]["tone"] == "rest"
+    assert not any(c["tone"] == "hype" for later in said[stop:] for c in later["clips"])
+
+
+def test_no_set_no_verdict():
+    assert Cues().verdict() is None
+
+
+def test_a_stuck_rep_is_shouted_at_once_and_a_pause_at_the_bottom_is_not():
+    for exercise, make in (("squat", squat), ("press", press), ("bench", lambda t, **k: press(t, bench=True, **k))):
+        coach, t, shouts = LiveCoach() if exercise == "squat" else PressCoach(exercise), 0.0, []
+        for i, up in enumerate([1.1, 1.1, 3.6]):
+            for at, points in make(t, up=up, seed=i):
+                state = coach.add(at, points)
+                if state["grind"]:
+                    shouts.append(i)
+            t = at + 1 / 30
+        assert shouts == [2], exercise
 
 
 @pytest.mark.parametrize("gap", [.1, .15, .2, .3])
@@ -307,19 +405,23 @@ def test_video_that_opens_mid_squat_and_a_cut_in_the_middle():
 
 
 def test_every_cue_exists_in_every_language():
-    facts = dict(above=1, up=1, down=1, lean=1, knees=1, slower=1)
+    facts = dict(above=1, up=1, down=1, lean=1, knees=1, slower=1, done=1, target=1, rpe=1)
     assert len(LANGUAGES) == 7
     for exercise in EXERCISES:
-        needed = set(lines_for(exercise))
-        for issue in FAULTS[exercise]:
-            for times in range(5):
-                cues = Cues(exercise)
-                cues.times[issue] = times
-                rep = Rep(1, 0, 1, 2, 1, 1, 0, 0, lean=1, knees=1, issues=[issue])
-                cue = cues.choose(rep)
-                assert set(cue["say"]) == set(LANGUAGES) and cue["key"] in needed
-        for number in range(1, 30):
-            assert Cues(exercise).choose(Rep(number, 0, 1, 2, 1, 1, 0, 0))["key"] in needed
+        for level in LEVELS:
+            ready = set(clips_for(exercise, level))
+            rnd = random.Random(1)
+            for _ in range(400):   # whatever happens in a set, the page must already have the words for it
+                cues = Cues(exercise, rnd.randint(1, 14), level, rnd.uniform(-3, 3))
+                said, up = [cues.grind()], 1.0
+                for n in range(1, rnd.randint(2, 24)):
+                    up *= rnd.uniform(.95, 1.25)
+                    fault = [rnd.choice(FAULTS[exercise])] if rnd.random() < .3 else []
+                    said.append(cues.choose(rep_of(n, up, fault, sure=rnd.random() > .1, counted="partial" not in fault)))
+                said.append(cues.verdict())
+                for cue in said:
+                    assert {(c["key"], c["tone"]) for c in cue["clips"]} <= ready
+                    assert set(cue["say"]) == set(LANGUAGES)
     for texts in (*LINES.values(), *WHY.values()):
         assert set(texts) == set(LANGUAGES) and all(t.format(**facts) for t in texts.values())
 
@@ -341,12 +443,13 @@ def test_each_language_uses_its_own_script_and_placeholders():
 
 
 def test_every_line_has_a_tone_and_every_language_a_native_voice():
-    assert {tone(key) for key in LINES} == set(TONES)
-    assert tone("bench_slowing_1") == "rest", "never urge a tired lifter on under a bar"
-    for how in TONES.values():
-        assert .5 <= how["pace"] <= 2 and -.5 <= how["pitch"] <= .5 and .1 <= how["loudness"] <= 2.5
+    used = {pair for exercise in EXERCISES for level in LEVELS for pair in clips_for(exercise, level)}
+    assert {tone for _, tone in used} == set(TONES)
+    assert {key for key, _ in used} == set(LINES) - {"clean"}, "no line is written and never said"
+    for how, style, hard in TONES.values():
+        assert .5 <= how["pace"] <= 2 and -.5 <= how["pitch"] <= .5 and .1 <= how["loudness"] <= 2.5 and 0 <= hard <= 1
     assert set(VOICES) == set(LANGUAGES)
-    assert all(v.split("_")[1] == lang[:2] for lang, names in VOICES.items() for v in names)
+    assert all(v.split("_")[1] == lang[:2] for lang, names in VOICES.items() for styles in names.values() for v in styles.values())
 
 
 def test_socket_calls_reps_as_frames_arrive():
@@ -358,7 +461,7 @@ def test_socket_calls_reps_as_frames_arrive():
             ws.send_json({"t": t, "p": [v for name in JOINTS for v in points.get(name, (0, 0, 0))]})
             answer = ws.receive_json()
             if answer["rep"]:
-                calls.append((t, answer["rep"]["number"], answer["rep"]["cue"]["key"]))
+                calls.append((t, answer["rep"]["number"], keys(answer["rep"]["cue"])[0]))
         ws.send_json({"t": 11, "p": None})
         assert ws.receive_json()["rep"] is None
     assert [c[1:] for c in calls] == [(1, "good_1"), (2, "count_2"), (3, "count_3")]
@@ -378,10 +481,13 @@ def test_socket_judges_the_exercise_it_is_asked_for():
         for t, points in press(bench=True) + press(3.8, bench=True):
             ws.send_json({"t": t, "p": [v for name in JOINTS for v in points[name]]})
             found.append(ws.receive_json()["rep"])
-        assert [r["cue"]["key"] for r in found if r] == ["arm_good_1", "count_2"]
-    with pytest.raises(WebSocketDisconnect):
-        with TestClient(server.app).websocket_connect("/live?exercise=curl"):
-            pass
+        assert [keys(r["cue"])[0] for r in found if r] == ["arm_good_1", "count_2"]
+        ws.send_json({"t": 9, "p": None, "end": True})
+        assert keys(ws.receive_json()["verdict"]) == ["missed_low_strict"]
+    for bad in ("exercise=curl", "target=0", "target=999", "level=cruel", "adjust=nan"):
+        with pytest.raises(WebSocketDisconnect):
+            with TestClient(server.app).websocket_connect(f"/live?{bad}"):
+                pass
 
 
 def test_socket_refuses_other_sites():
@@ -399,17 +505,17 @@ def test_voice_is_made_once_and_only_for_known_lines(tmp_path):
 
     async def go():
         voice = Voice(httpx.MockTransport(sarvam), tmp_path)
-        paths = await asyncio.gather(*[voice.line("hi-IN", "knees_1") for _ in range(5)])
+        paths = await asyncio.gather(*[voice.line("hi-IN", "knees_1", "fix") for _ in range(5)])
         assert {p.read_bytes() for p in paths} == {b"RIFF"}
         with pytest.raises(KeyError):
-            await voice.line("hi-IN", "say anything I like")
+            await voice.line("hi-IN", "say anything I like", "fix")
         with pytest.raises(KeyError):
-            await voice.line("hi-IN", "knees_1", "someone_else")
-        await voice.line("hi-IN", "fixed", VOICES["hi-IN"][1])
+            await voice.line("hi-IN", "knees_1", "fix", "someone_else")
+        await voice.line("hi-IN", "knees_1", "strict", "Simran")
     asyncio.run(go())
     assert len(asked) == 2 and asked[0]["text"] == LINES["knees_1"]["hi-IN"]
-    assert asked[0]["pitch"] == TONES["fix"]["pitch"] and asked[1]["pitch"] == TONES["praise"]["pitch"]
-    assert asked[0]["speaker"] == VOICES["hi-IN"][0] and asked[1]["speaker"] == VOICES["hi-IN"][1]
+    assert asked[0]["loudness"] == TONES["fix"][0]["loudness"] < asked[1]["loudness"]
+    assert (asked[0]["speaker"], asked[1]["speaker"]) == ("ratan_hi_social", "simran_hi_recovery")
 
 
 def test_a_model_without_tone_settings_still_speaks(tmp_path):
@@ -423,8 +529,8 @@ def test_a_model_without_tone_settings_still_speaks(tmp_path):
 
     async def go():
         voice = Voice(httpx.MockTransport(sarvam), tmp_path)
-        await voice.line("ta-IN", "fixed")
-        await voice.line("ta-IN", "good_2")
+        await voice.line("ta-IN", "fixed", "praise")
+        await voice.line("ta-IN", "good_2", "praise")
         assert voice.flat
     asyncio.run(go())
     assert len(asked) == 3
@@ -434,7 +540,7 @@ def test_voice_problem_is_explained(tmp_path):
     async def go():
         voice = Voice(httpx.MockTransport(lambda r: httpx.Response(403, json={})), tmp_path)
         with pytest.raises(VoiceError, match="API key"):
-            await voice.line("en-IN", "good_1")
+            await voice.line("en-IN", "good_1", "praise")
     asyncio.run(go())
 
 

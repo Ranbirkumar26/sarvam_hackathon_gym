@@ -10,28 +10,10 @@ from pathlib import Path
 
 import httpx
 
-from .cues import LINES, tone
+from .cues import LINES
+from .tones import TONES, VOICES
 
 ROOT = Path(__file__).resolve().parent.parent
-# How each kind of line is said. Sarvam has no emotion tags: speed, pitch, loudness and punctuation carry the feeling.
-TONES = {
-    "count": {"pace": 1.15, "pitch": 0.0, "loudness": 1.0},     # quick and steady
-    "fix": {"pace": 0.95, "pitch": -0.05, "loudness": 1.15},    # firm and clear
-    "again": {"pace": 0.88, "pitch": -0.1, "loudness": 1.3},    # slower and stronger: said this before
-    "praise": {"pace": 1.1, "pitch": 0.15, "loudness": 1.2},    # bright
-    "push": {"pace": 1.12, "pitch": 0.1, "loudness": 1.4},      # loud, last effort
-    "rest": {"pace": 0.85, "pitch": -0.12, "loudness": 0.9},    # calm, it's over
-}
-# A native voice for each language. The first is used unless another is picked on the voice test page.
-VOICES = {
-    "en-IN": ("shubh_en_sports", "ashwin_en_sports", "dev_en_conversational"),
-    "hi-IN": ("ratan_hi_sports", "mohit_hi_conversational", "mukul_hi_ads"),
-    "bn-IN": ("arnab_bn_conversation", "roopa_bn_conversational"),
-    "mr-IN": ("nilesh_mr_conversation", "ishita_mr_conversational", "soham_mr_narration"),
-    "te-IN": ("charan_te_companion", "srinath_te_customer", "kavitha_te_conversation"),
-    "ta-IN": ("aravind_ta_ads", "arun_ta_customer", "nila_ta_customer"),
-    "gu-IN": ("bhavik_gu_conversation", "pooja_gu_conversational"),
-}
 MESSAGES = {
     402: "This Sarvam account is out of credits.",
     403: "Sarvam didn't accept the API key. Check SARVAM_API_KEY in .env.",
@@ -59,15 +41,13 @@ class Voice:
         self.folder = folder or ROOT / "data" / "voice"
         self.http = httpx.AsyncClient(base_url="https://api.sarvam.ai", timeout=60, transport=transport,
                                       headers={"api-subscription-key": self.key})
-        self.gate = asyncio.Semaphore(3)
+        self.gate = asyncio.Semaphore(5)
         self.locks: dict[Path, asyncio.Lock] = {}
 
-    async def line(self, language: str, key: str, speaker: str = "") -> Path:
-        """Only lines and voices listed in this app can be asked for, so a visitor can't spend credits on their own text."""
-        speaker = speaker or VOICES[language][0]
-        if speaker not in VOICES[language]:
-            raise KeyError(speaker)
-        text, how = LINES[key][language], TONES[tone(key)]
+    async def line(self, language: str, key: str, tone: str, voice: str = "") -> Path:
+        """Only lines, tones and voices listed in this app can be asked for, so a visitor can't spend credits on their own text."""
+        text, (how, style, _) = LINES[key][language], TONES[tone]
+        speaker = VOICES[language][voice or next(iter(VOICES[language]))][style]
         name = hashlib.sha256(f"{self.model}|{speaker}|{language}|{text}|{how}".encode()).hexdigest()[:20]
         path = self.folder / f"{name}.wav"
         async with self.locks.setdefault(path, asyncio.Lock()):

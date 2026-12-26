@@ -59,8 +59,29 @@ progress::-moz-progress-bar { background: var(--blue); }
 .call { min-height: 13rem; }
 h1 { font: 700 clamp(2.25rem, 4.4vw, 4.5rem)/1.02 Khand, sans-serif; text-wrap: balance; overflow-wrap: anywhere; }
 h1:not(:lang(en)) { line-height: 1.25; font-size: clamp(2rem, 3.6vw, 3.5rem); }
-.call.fix h1 { color: var(--red); }
-.call.good h1 { color: var(--green); }
+/* The call changes with the coach's mood: plain colour for form and counts, a filled block when it raises its voice. */
+.call { padding: 0; border-radius: 6px; }
+.call.fix h1, .call.again h1, .call.strict h1 { color: var(--red); }
+.call.praise h1, .call.count h1, .call.steady h1 { color: var(--green); }
+.call.hype, .call.scold, .call.proud { padding: 1.1rem 1.25rem; margin-bottom: 1rem; }
+.call.hype { background: var(--yellow); } .call.scold { background: var(--red); color: #fff; } .call.proud { background: var(--green); color: #fff; }
+.call.scold #why, .call.proud #why, .call.scold .effort, .call.proud .effort, .call.scold .ask, .call.proud .ask { color: #fff; }
+.call.hype #why { color: var(--ink); }
+.call.long h1 { font-size: clamp(1.6rem, 2.7vw, 2.6rem); line-height: 1.15; }
+@media (prefers-reduced-motion: no-preference) {
+  .call.hype.now h1 { animation: shout .28s cubic-bezier(.2, 1.6, .4, 1); transform-origin: left; }
+  @keyframes shout { from { transform: scale(1.18); } }
+}
+.effort { display: flex; align-items: center; gap: .75rem; margin-top: .75rem; color: var(--soft); max-width: 34rem; }
+.effort span { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.effort .bar { flex: 1; height: 10px; background: #fff8; border: 1px solid var(--line); border-radius: 2px; overflow: hidden; }
+.effort i { display: block; height: 100%; width: 0; background: var(--blue); }
+.effort.medium i { background: var(--ink); } .effort.high i { background: var(--red); } .call.scold .effort i { background: var(--ink); }
+.ask { margin-top: 1rem; } .ask div { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .5rem; }
+.ask button { min-width: 2.75rem; padding: .4rem .6rem; background: var(--sheet); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; cursor: pointer; }
+.ask button:hover { background: #fff; }
+.setup { display: flex; flex-wrap: wrap; gap: .5rem 1.75rem; padding: 0 clamp(1rem, 3vw, 2.5rem) .85rem; color: var(--soft); }
+.setup input { width: 4.5rem; background: var(--sheet); border: 1px solid var(--line); border-radius: 4px; padding: .3rem .5rem; margin-left: .35rem; color: var(--ink); }
 #why { margin-top: .5rem; font-size: 1.1875rem; line-height: 1.4; color: var(--soft); max-width: 34rem; }
 .plain { margin-top: 1rem; }
 
@@ -68,7 +89,7 @@ h1:not(:lang(en)) { line-height: 1.25; font-size: clamp(2rem, 3.6vw, 3.5rem); }
 .reps li { display: grid; grid-template-columns: 2.5rem 1fr; gap: 0 .75rem; padding: .6rem 0; border-bottom: 1px solid var(--line); }
 .reps:empty { display: none; }
 .reps .n { font: 700 1.75rem/1 Khand, sans-serif; padding-top: .15rem; }
-.reps .fix .n { color: var(--red); } .reps .good .n { color: var(--green); }
+.reps .n { color: var(--green); } .reps .bad .n { color: var(--red); }
 .reps strong { font-weight: 600; }
 .reps small { grid-column: 2; font-size: .9375rem; color: var(--soft); }
 

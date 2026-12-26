@@ -1,14 +1,17 @@
-"""Turns a judged rep into one thing to say. Coaches give one fix at a time, so this does too.
+"""Decides what the coach says after each rep, during a stuck one, and when the set is over.
 
-The words are in live/languages, one file per language."""
+The words are in live/languages, one file per language. How they sound is in tones.py."""
 from __future__ import annotations
 
 import json
 from pathlib import Path
 
+from .effort import HIGH, LIMIT, Effort, zone
 from .engine import Rep
+from .tones import strain
 
 EXERCISES = {"squat": "Squat", "press": "Shoulder press", "bench": "Bench press"}
+LEVELS = {"calm": "Calm", "strict": "Strict", "savage": "Savage"}  # how it scolds
 _ORDER = ("en-IN", "hi-IN", "bn-IN", "mr-IN", "te-IN", "ta-IN", "gu-IN")
 _FILES = {code: json.loads((Path(__file__).parent / "languages" / f"{code}.json").read_text(encoding="utf-8"))
           for code in _ORDER}
@@ -17,15 +20,17 @@ LINES = {key: {code: words["say"][key] for code, words in _FILES.items()} for ke
 WHY = {key: {code: words["why"][key] for code, words in _FILES.items()} for key in _FILES["en-IN"]["why"]}
 
 # Most serious first. Only the first one found in a rep is spoken.
-ORDER = ("partial", "spent", "uneven", "arch", "knees", "hips", "lean", "lockout", "shallow", "fast", "slowing")
+ORDER = ("partial", "uneven", "arch", "knees", "hips", "lean", "lockout", "shallow", "fast")
 FAULTS = {
-    "squat": ("partial", "spent", "knees", "hips", "lean", "shallow", "fast", "slowing"),
-    "press": ("partial", "spent", "uneven", "arch", "lockout", "shallow", "fast", "slowing"),
-    "bench": ("partial", "spent", "uneven", "lockout", "shallow", "fast", "slowing"),
+    "squat": ("partial", "knees", "hips", "lean", "shallow", "fast"),
+    "press": ("partial", "uneven", "arch", "lockout", "shallow", "fast"),
+    "bench": ("partial", "uneven", "lockout", "shallow", "fast"),
 }
 # Asking for less weight only makes sense for faults that load the back, knees or shoulders.
 _HEAVY = ("knees", "hips", "lean", "uneven", "arch")
 TIRING = 1.15  # a clean rep this much slower than the first ones is worth mentioning
+_TARGET = {"low": ("target_low", "steady"), "medium": ("target_mid", "steady"), "high": ("target_high", "proud")}
+Clip = tuple[str, str]  # a line, and the tone it is said in
 
 
 def _pick(table: dict, exercise: str, key: str) -> str | None:
@@ -34,62 +39,140 @@ def _pick(table: dict, exercise: str, key: str) -> str | None:
     return next((p + key for p in prefixes if p + key in table), None)
 
 
-def lines_for(exercise: str) -> list[str]:
-    """Every line this exercise can need, so the page fetches no others."""
-    names = [f"{issue}_{n}" for issue in FAULTS[exercise] for n in (1, 2)]
-    names += ["lighter", "fixed", "good_1", "good_2", "clean", *(f"count_{n}" for n in range(1, 21))]
-    return [key for key in (_pick(LINES, exercise, name) for name in names) if key]
-
-
-def tone(key: str) -> str:
-    """How a line is said. See TONES in voice.py."""
-    if key.startswith("count_") or key == "clean":
-        return "count"
-    if key in ("fixed", "good_1", "arm_good_1", "good_2"):
-        return "praise"
-    if "spent" in key or key == "bench_slowing_1":  # never push a tired lifter under a bar
-        return "rest"
-    if "slowing" in key:
-        return "push"
-    return "again" if key.endswith("_2") or key == "lighter" else "fix"
+def clips_for(exercise: str, level: str) -> list[Clip]:
+    """Every line and tone this set can need, so the page can fetch them before it starts."""
+    clips = [("good_1", "praise"), ("good_2", "praise"), ("fixed", "praise"), ("easy", "steady"), ("lighter", "again"),
+             ("form_stop", "strict"), ("spent_1", "rest"), ("then_push", "hype"), ("push_1", "grind"), ("push_2", "grind"),
+             ("last_one", "hype"), ("last_one", "steady"), ("hype_two", "hype"), ("more_two", "steady"),
+             ("more_three", "steady"), ("missed_high", "proud"), ("missed_mid", "steady"), ("sloppy_strict", "scold_strict"),
+             *_TARGET.values()]
+    clips += [(f"hype_{n}", "hype") for n in (1, 2, 3)] + [(f"steady_{n}", "steady") for n in (1, 2, 3)]
+    clips += [(f"count_{n}", "count") for n in range(1, 21)]
+    clips += [(f"{line}_{level}", f"scold_{level}") for line in ("again", "missed_low", "sloppy")]
+    for issue in FAULTS[exercise]:
+        second = 2 if _pick(LINES, exercise, f"{issue}_2") else 1
+        clips += [(f"{issue}_1", "fix"), (f"{issue}_1", "strict"), (f"{issue}_{second}", "again"), (f"{issue}_{second}", "strict")]
+    return list(dict.fromkeys((_pick(LINES, exercise, key), how) for key, how in clips))
 
 
 class Cues:
-    """Remembers the set so far, so the coach doesn't repeat itself."""
+    """Decides what to say and how, from the rep, how hard the set is getting, and the reps still to go.
 
-    def __init__(self, exercise: str = "squat") -> None:
-        self.exercise = exercise
-        self.last: str | None = None
-        self.times: dict[str, int] = {}
+    Form comes first at any effort. After that the effort sets the mood: quick counts while it is
+    easy, confident in the middle, aggressive near the limit. Nobody is scolded for running out of
+    strength, only for stopping early or repeating a mistake.
+    """
+
+    def __init__(self, exercise: str = "squat", target: int = 8, level: str = "strict", adjust: float = 0.0) -> None:
+        self.exercise, self.target, self.level = exercise, target, level
+        self.effort = Effort(exercise, adjust)
+        self.last: str | None = None      # the last rep's fault, "good", or None before the first
+        self.times: dict[str, int] = {}   # how often each fault has come up
+        self.done = self.bad = 0
+        self.hard_faults = self.at_limit = self.turns = 0
+        self.stopped: str | None = None   # "form" or "limit" once the coach has called the set off
+        self.said_target: Clip | None = None   # how the target rep was called
+
+    # During the set
+
+    def grind(self) -> dict:
+        """The lifter is stuck partway up."""
+        self.turns += 1
+        return self._cue([(f"push_{1 + self.turns % 2}", "grind")], "hype", rpe=max(self.effort.rpe, HIGH))
 
     def choose(self, rep: Rep) -> dict:
+        rpe = self.effort.add(rep)
+        self.done += rep.counted
         if not rep.sure:
-            key = f"count_{rep.number}" if f"count_{rep.number}" in LINES else "good_2"
-            return {"key": key, "issue": None, "fixed": False, "say": LINES[key], "why": WHY["unsure"]}
+            return self._cue([self._count(rep)], "count", WHY["unsure"])
         issue = next((i for i in ORDER if i in rep.issues), None)
-        if issue is None:
-            key = self._praise(rep)
-        else:
-            n = self.times[issue] = self.times.get(issue, 0) + 1
-            if issue in _HEAVY and n >= 4:
-                key = "lighter"
-            else:
-                key = (_pick(LINES, self.exercise, f"{issue}_2") if n > 1 else None) or \
-                    _pick(LINES, self.exercise, f"{issue}_1")
+        self.bad += issue is not None and rep.counted
+        clips, mood = self._fault(issue, rpe) if issue else self._clean(rep, rpe)
         fixed = issue is None and self.last not in (None, "good")
-        # Being tired isn't something the next rep "fixes".
-        self.last = "good" if issue in (None, "slowing", "spent") else issue
+        self.last = issue or "good"
         facts = {"above": abs(rep.above), "up": f"{rep.up:.1f}", "down": f"{rep.down:.1f}", "lean": rep.lean,
                  "slower": round((rep.slower - 1) * 100), "knees": round(max(rep.knees or 0, 0) * 100)}
         reason = _pick(WHY, self.exercise, issue or ("tiring" if rep.slower >= TIRING else "good"))
         why = {lang: text.format(**facts) for lang, text in WHY[reason].items()}
-        return {"key": key, "issue": issue, "fixed": fixed, "say": LINES[key], "why": why}
+        return self._cue(clips, mood, why, issue, fixed)
 
-    def _praise(self, rep: Rep) -> str:
+    def _fault(self, issue: str, rpe: float) -> tuple[list[Clip], str]:
+        n = self.times[issue] = self.times.get(issue, 0) + 1
+        line = (_pick(LINES, self.exercise, f"{issue}_2") if n > 1 else None) or _pick(LINES, self.exercise, f"{issue}_1")
+        if zone(rpe) == "high":
+            # Tired and breaking down is how people get hurt: one strict fix, then the set is over.
+            self.hard_faults += 1
+            if not self.stopped and (self.hard_faults > 1 or rpe >= LIMIT):
+                self.stopped = "form"
+                return [("form_stop", "strict")], "strict"
+            return [(line, "strict")] + ([] if self.stopped else [("then_push", "hype")]), "strict"
+        if n == 1:
+            return [(line, "fix")], "fix"
+        if issue in _HEAVY and n >= 4:
+            line = "lighter"
+        if n >= (2 if self.level == "savage" else 3):
+            return [(f"again_{self.level}", f"scold_{self.level}"), (line, "again")], "scold"
+        return [(line, "again")], "again"
+
+    def _clean(self, rep: Rep, rpe: float) -> tuple[list[Clip], str]:
+        left, how_hard, count = self.target - rep.number, zone(rpe), self._count(rep)
+        self.at_limit = self.at_limit + 1 if rpe >= LIMIT else 0
+        if left == 0 and self.bad * 2 < self.done:
+            self.said_target = _TARGET[how_hard]
+            return [self.said_target], "proud" if how_hard == "high" else "steady"
+        # One rep at the limit under a bench bar is enough. Elsewhere it takes two.
+        if self.at_limit >= (1 if self.exercise == "bench" else 2) and not self.stopped:
+            self.stopped = "limit"
+            return [(_pick(LINES, self.exercise, "spent_1"), "rest")], "rest"
         if self.last not in (None, "good"):
-            return "fixed"
+            return [("fixed", "praise")], "praise"
+        if self.stopped or left <= 0:
+            return [count], "count"
+        if how_hard == "high":
+            self.turns += 1
+            return [({1: "last_one", 2: "hype_two"}.get(left, f"hype_{1 + self.turns % 3}"), "hype")], "hype"
+        if how_hard == "medium":
+            self.turns += 1
+            if left <= 3:
+                return [({1: "last_one", 2: "more_two", 3: "more_three"}[left], "steady")], "steady"
+            return [count, (f"steady_{1 + self.turns % 3}", "steady")], "steady"
         if rep.number == 1:
-            return _pick(LINES, self.exercise, "good_1")
-        if rep.number % 5 == 0 or f"count_{rep.number}" not in LINES:
-            return "good_2"
-        return f"count_{rep.number}"
+            return [(_pick(LINES, self.exercise, "good_1"), "praise")], "praise"
+        return [("easy", "steady") if rep.number % 5 == 0 and rpe <= 6 else count], "count"
+
+    @staticmethod
+    def _count(rep: Rep) -> Clip:
+        return (f"count_{rep.number}", "count") if f"count_{rep.number}" in LINES else ("good_2", "praise")
+
+    # After the set
+
+    def verdict(self) -> dict | None:
+        """What a coach says when the set is over. None if there was no set."""
+        if not self.done and not self.times:
+            return None
+        rpe = self.effort.rpe
+        spent = zone(rpe) == "high" or self.stopped == "limit"
+        scold = f"scold_{self.level}"
+        if self.stopped == "form":      # they stopped because they were told to, so no scolding for the reps
+            clips, mood = [("sloppy_strict", "scold_strict")], "strict"
+        elif self.done >= self.target:
+            if self.bad * 2 >= self.done:
+                clips, mood = [(f"sloppy_{self.level}", scold)], "scold"
+            else:
+                clips, mood = [self.said_target or _TARGET[zone(rpe)]], "proud" if spent else "steady"
+        elif spent:
+            clips, mood = [("missed_high", "proud")], "proud"
+        elif zone(rpe) == "medium":
+            clips, mood = [("missed_mid", "steady")], "steady"
+        else:
+            clips, mood = [(f"missed_low_{self.level}", scold)], "scold"
+        why = {lang: text.format(done=self.done, target=self.target, rpe=f"{rpe:g}") for lang, text in WHY["set"].items()}
+        # The last rep may already have been called with these words.
+        return self._cue(clips, mood, why) | {"silent": clips == [self.said_target]}
+
+    def _cue(self, clips: list[Clip], mood: str, why: dict | None = None, issue: str | None = None,
+             fixed: bool = False, rpe: float | None = None) -> dict:
+        rpe = self.effort.rpe if rpe is None else rpe
+        return {"clips": [{"key": key, "tone": how, "strain": strain(how, rpe)} for key, how in clips],
+                "say": {lang: " ".join(LINES[key][lang] for key, _ in clips) for lang in LANGUAGES},
+                "why": why, "mood": mood, "issue": issue, "fixed": fixed, "rpe": rpe, "zone": zone(rpe)}

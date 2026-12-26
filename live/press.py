@@ -16,7 +16,7 @@ from collections import deque
 from dataclasses import dataclass
 from statistics import median
 
-from .engine import BLIND, LOST_STANDING, MEMORY, SPARSE, Point, Rep, _mid, _seen, _tilt, tiring
+from .engine import BLIND, LOST_STANDING, MEMORY, SPARSE, Point, Rep, _mid, _seen, _tilt, pace, stuck_after
 
 MOVED = 0.12          # arm lengths of travel that count as moving, not wobble
 COUNTS = 0.27         # a rep has to travel this far to count
@@ -68,6 +68,7 @@ class PressCoach:
         self._arm = 1.0
         self._phase = "finding"
         self._last: float | None = None
+        self._urged = False               # already shouted at during this lift
         self._fine_at = 0.0               # when the hands were last where they should be
 
     def add(self, t: float, points: dict[str, Point] | None) -> dict:
@@ -86,7 +87,22 @@ class PressCoach:
             rep = self._step(frame) if self._phase != "finding" or t == self._fine_at else None
         else:
             rep = self._leave()
-        return self._state(frame.hands / self._arm, rep)
+        return self._state(frame.hands / self._arm, rep) | {"grind": self._grinding(frame)}
+
+    def _grinding(self, f: _Frame) -> bool:
+        """True once per lift, when it has taken much longer than usual and the arms still aren't straight."""
+        bench = self.exercise == "bench"
+        if self._phase != ("back" if bench else "away"):
+            self._urged = False
+            return False
+        x = [self._x(g) for g in self._frames]
+        # The lift starts when the weight leaves the chest, or the shoulders.
+        still = [v <= min(x) + NEAR if bench else v >= max(x) - NEAR for v in x]
+        began = max(g.t for g, resting in zip(self._frames, still, strict=True) if resting)
+        if self._urged or f.bend >= STRAIGHT or f.t - began < stuck_after(self.reps, 0.4):
+            return False
+        self._urged = True
+        return True
 
     def end(self) -> dict:
         """The video is over. A last rep that was nearly home still counts."""
@@ -258,7 +274,7 @@ class PressCoach:
         slack = gap if gap > SPARSE else 0.0
         if down + slack < FAST_DOWN:
             rep.issues.append("fast")
-        tiring(rep, self.reps[:-1], slack, lasting=True)
+        pace(rep, self.reps[:-1], slack)
         return rep
 
     def _state(self, depth: float | None = None, rep: Rep | None = None) -> dict:

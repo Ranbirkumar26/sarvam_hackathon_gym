@@ -21,24 +21,46 @@ Open http://localhost:8001. The first run creates `.env`; put your Sarvam API ke
 
 | Exercise | Any angle | From the side | From the front |
 |---|---|---|---|
-| Squat | depth, dropping too fast, slowing down | leaning forward, hips rising first | knees caving in (feet visible) |
-| Shoulder press | straight arms, elbows low enough, dropping too fast, slowing down | leaning back | one arm lagging |
-| Bench press | straight arms, low enough, dropping too fast, slowing down | | one arm lagging (film from your feet) |
+| Squat | depth, dropping too fast | leaning forward, hips rising first | knees caving in (feet visible) |
+| Shoulder press | straight arms, elbows low enough, dropping too fast | leaning back | one arm lagging |
+| Bench press | straight arms, low enough, dropping too fast | | one arm lagging (film from your feet) |
 
 Film bench press at bench height. The screen lists which checks the camera angle allows. If the computer misses too many frames of a rep, the rep is counted but not judged.
 
+## How the coach decides what to say
+
+It estimates your effort (RPE, 1 to 10) from how much your reps slow down compared with your first ones. After the set it asks how hard it really felt, and corrects itself for next time.
+
+| Situation | Tone |
+|---|---|
+| Easy, clean rep | quick count |
+| Medium effort, clean rep | confident, normal voice |
+| High effort, clean rep | aggressive motivation, with more strain the higher the RPE |
+| Stuck halfway up | shouts "Push! Push!" during the rep |
+| Form slips | disciplined fix, then a scolding if it keeps happening |
+| Form slips at high effort | strict order, then ends the set if it happens again |
+| At the limit | calm: stop and rest (after one such rep on the bench, two elsewhere) |
+| Target hit | matches the effort: "add weight", "strong set" or "you earned that" |
+| Target missed, effort low | scolding |
+| Target missed, effort high | respect and motivation |
+
+You choose how it scolds: calm, strict or savage. The rules are in `live/cues.py` and the effort estimate is in `live/effort.py`.
+
+RPE from video is an estimate. It can't see your weight, and it reads low if your first rep is already a struggle.
+
 ## The voice
 
-Every kind of line has its own speed, pitch and loudness: counts are quick, a fix is firm, the same fix again is slower and stronger, praise is bright, and "rest" is calm. Each language has its own native Sarvam voices.
+Each tone has its own speed, pitch and loudness, and uses a different style of the same Sarvam voice where there is one. The page adds strain to aggressive lines (grit, brightness and a little speed). All of it is in `live/tones.py` and `web/sound.js`.
 
-Open http://localhost:8001/voice.html to hear them, pick a voice for each language and mark what sounds wrong. The settings are `TONES` and `VOICES` in `live/voice.py`. The words are in `live/languages`, one file per language. The translations have not been checked by native speakers yet.
+Open http://localhost:8001/voice.html to hear every situation, pick a voice for each language and mark what sounds wrong. The words are in `live/languages`, one file per language. The translations have not been checked by native speakers yet.
 
 ## How it works
 
 ```text
 video in the browser -> MediaPipe pose -> 12 joints per frame -> WebSocket /live
   -> live/engine.py (squat) or live/press.py judges each rep as it ends (no looking ahead)
-  -> live/cues.py picks one fix -> live/voice.py speaks it with Sarvam text to speech
+  -> live/effort.py estimates RPE -> live/cues.py picks the words and tone
+  -> live/voice.py speaks them with Sarvam text to speech -> web/sound.js adds strain
 ```
 
 The video stays on your computer. Only the fixed coaching lines go to Sarvam, and each is generated once and cached.
@@ -48,7 +70,7 @@ The video stays on your computer. Only the fixed coaching lines go to Sarvam, an
 | Real footage | Counted | Result |
 |---|---|---|
 | Bundled squat video | 19 of 19 | no false faults |
-| Squats, good form, seen from an angle | 11 | 2 calls: one shallow, one slowing |
+| Squats, good form, seen from an angle | 11 | 1 call: shallow |
 | Squats, leaning forward on purpose | 11 | "Chest up" on 7 |
 | Shoulder press machine, front | 5 of 5 | no false faults |
 | Dumbbell bench, good form | 11 of 11 | no false faults |
@@ -56,7 +78,7 @@ The video stays on your computer. Only the fixed coaching lines go to Sarvam, an
 | Dumbbell bench, hands hidden behind the head | most reps missed | don't film from behind the head |
 
 - The lean limit was set using two of these clips, so it needs checking on other people.
-- The other faults are tested on simulated lifters only.
+- The other faults, and high-effort sets, are tested on simulated lifters only.
 - Apart from the bundled video, the clips came from public GitHub projects. They were used for testing and are not in this repository.
 - Run the tests: `.venv-live/bin/pip install pytest && .venv-live/bin/python -m pytest tests/test_live.py`
 

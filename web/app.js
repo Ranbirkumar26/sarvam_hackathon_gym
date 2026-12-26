@@ -1,3 +1,5 @@
+import { preload, say, silence, wake } from "./sound.js";
+
 const $ = id => document.getElementById(id);
 const video = $("video"), overlay = $("overlay"), pen = overlay.getContext("2d");
 // MediaPipe's numbers for the twelve joints, in the order the server expects.
@@ -32,58 +34,34 @@ let info, lift = "squat", lang = "en-IN", pose, latest = null, socket, reps = []
 let run = 0;            // goes up on every restart, so late answers from the last run are ignored
 let held = false, stopped = false, tracked = 0;   // held: the page paused the video. stopped: the person did.
 let busy = false, waiting = 0, ended = false, flash = null, unseenSince = null, viewShown = "", lookedAgain = 0, relook = false;
-const sounds = new Map();
-let audio, playing;
+let verdict = null, effort = null;
 
+const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } },
+  set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* storage is off */ } } };
 const note = (text = "", bad = false) => { $("note").textContent = text; $("note").classList.toggle("bad", bad); };
 
 function call(say, why, mood = "", words = "en") {
-  $("call").className = `call ${mood}`;
+  $("call").className = `call ${mood}${say.length > 42 ? " long" : ""}`;
+  void $("call").offsetWidth; $("call").classList.add("now");   // restarts the shout
+  $("ask").hidden = true; $("effort").hidden = true;
   $("say").textContent = say; $("why").textContent = why;
   $("say").lang = $("why").lang = words;
 }
 
-/* The voice picked on the voice test page, if it is still one this app offers. */
-function speakerOf(language) {
-  let picked;
-  try { picked = localStorage.getItem(`voice ${language}`); } catch { /* storage is off: use the first voice */ }
-  return info.voices[language].includes(picked) ? picked : info.voices[language][0];
-}
-const soundOf = (language, key) => `${language} ${speakerOf(language)} ${key}`;
-
-/* Seconds of silence before the first word, so the call isn't late. */
-function quiet(sound) {
-  const wave = sound.getChannelData(0), first = wave.findIndex(v => Math.abs(v) > .01);
-  return Math.max(0, first / sound.sampleRate - .02);
-}
-
-/* Voice: every line is fetched before the set starts, so speaking is instant. */
+/* Every line this set can need is fetched before it starts, so speaking is instant. */
 async function loadVoice() {
   if (!info.voice) return "Using this browser's voice. Add a Sarvam key to .env for the real coach.";
-  let problem = "";
-  const wanted = lang;
-  await Promise.all(info.exercises[lift].lines.filter(k => !sounds.has(soundOf(wanted, k))).map(async key => {
-    try {
-      const r = await fetch(`voice/${wanted}/${key}.wav?speaker=${speakerOf(wanted)}`);
-      if (!r.ok) throw new Error((await r.json()).error);
-      sounds.set(soundOf(wanted, key), await audio.decodeAudioData(await r.arrayBuffer()));
-    } catch (e) { problem = e.message; }
-  }));
+  const problem = await preload(info, lang, info.clips[lift][$("level").value],
+    (n, all) => { if ($("go").disabled && !$("go").hidden) $("why").textContent = `Preparing the coach's voice: ${n} of ${all}. This is quick next time.`; });
   return problem && `${problem} Using this browser's voice for missing lines.`;
 }
+const speak = (cue, after = false) => say(info, lang, cue.clips, after);
 
-function speak(key) {
-  const sound = sounds.get(soundOf(lang, key));
-  playing?.stop(); playing = null;
-  window.speechSynthesis?.cancel();
-  if (sound) {
-    playing = audio.createBufferSource();
-    playing.buffer = sound; playing.connect(audio.destination); playing.start(0, quiet(sound));
-  } else if (window.speechSynthesis) {
-    const u = new SpeechSynthesisUtterance(info.lines[key][lang]);
-    const how = info.settings[info.tones[key]];
-    u.lang = lang; u.rate = how.pace * 1.05; u.pitch = 1 + how.pitch * 2; speechSynthesis.speak(u);
-  }
+function showEffort(cue) {
+  effort = cue.rpe;
+  $("effort").hidden = false; $("effort").className = `effort ${cue.zone}`;
+  $("rpe").textContent = `Effort about ${cue.rpe} of 10`;
+  $("rpebar").style.width = `${cue.rpe * 10}%`;
 }
 
 /* Body tracking runs here, in the browser. */
@@ -113,7 +91,7 @@ async function choose(source, name) {
     video.src = url || source;
     await ready;
     if (!video.videoWidth) throw new Error("That file has no picture. Choose a video.");
-    audio ??= new AudioContext();
+    wake();
     const [, voice] = await Promise.all([loadPose(), loadVoice()]);
     latest = null; pose.reset();
     await pose.send({ image: video });   // the first frame is slow, so get it over with now
@@ -137,24 +115,26 @@ function reset() {
        LIFTS[lift].film);
 }
 
-function stop() {
+function stop(keepTalking = false) {
   run++;
   video.pause();
   if (socket) { socket.onclose = null; socket.close(); socket = null; }
-  playing?.stop(); playing = null;
-  window.speechSynthesis?.cancel();
+  if (!keepTalking) silence();
+  $("target").disabled = $("level").disabled = false;
 }
 
 async function start() {
   stop();
   const mine = run;
   reps = []; ended = false; waiting = 0; flash = null; unseenSince = null; viewShown = ""; lookedAgain = 0; relook = false;
+  verdict = null; effort = null;
   $("reps").replaceChildren(); $("checks").replaceChildren(); gauge(null);
+  $("target").disabled = $("level").disabled = true;
   $("go").hidden = true; $("controls").hidden = false; $("pause").textContent = "Pause"; $("pause").disabled = false;
   call("Watching.", "The first call comes when you finish your first rep.");
-  audio.resume();
+  wake();
   video.currentTime = 0; pace.t = null;
-  const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/live?exercise=${lift}`);
+  const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/live?${new URLSearchParams({ exercise: lift, target: target(), level: $("level").value, adjust: store.get(`effort ${lift}`) || 0 })}`);
   socket = ws;
   ws.onmessage = m => { if (mine === run) answer(JSON.parse(m.data)); };
   ws.onclose = () => { if (mine === run) { stop(); $("pause").disabled = true; note("Lost the connection to the coach. Check that the app is still running, then start over.", true); } };
@@ -235,24 +215,27 @@ function answer(m) {
   } else if (unseenSince !== null) { unseenSince = null; if ($("note").classList.contains("bad")) note(); }
   if (m.view) checks(m);
   gauge(m.depth);
+  if (m.grind) { speak(m.grind); call(m.grind.say[lang], "", "hype", lang.slice(0, 2)); showEffort(m.grind); }
   if (m.rep) finish(m.rep);
+  if ("verdict" in m) verdict = m.verdict;
   if (ended && !waiting) summary();
 }
 
 function finish(rep) {
-  const { cue } = rep, mood = cue.issue ? "fix" : "good";
-  speak(cue.key);
+  const { cue } = rep;
+  speak(cue);
   rep.lag = Math.max(0, video.currentTime - rep.end) / video.playbackRate;
   reps.push(rep);
-  call(cue.say[lang], cue.why[lang], mood, lang.slice(0, 2));
+  call(cue.say[lang], cue.why[lang], cue.mood, lang.slice(0, 2));
+  showEffort(cue);
   flash = cue.issue && { issue: cue.issue, until: performance.now() + 1200 };
   const li = document.createElement("li");
-  li.className = mood;
+  li.className = cue.issue ? "bad" : "";
   const n = document.createElement("span"), what = document.createElement("strong"), why = document.createElement("small");
   n.className = "n"; n.textContent = rep.counted ? rep.number : "–";
-  what.textContent = cue.key.startsWith("count_") && rep.sure ? info.lines.clean[lang] : cue.say[lang];
+  what.textContent = cue.mood === "count" && rep.sure ? info.lines.clean[lang] : cue.say[lang];
   what.lang = why.lang = lang.slice(0, 2);
-  why.textContent = `${cue.why[lang]} Called after ${rep.lag.toFixed(1)} s.`;
+  why.textContent = `${cue.why[lang]} Effort ${cue.rpe}. Called after ${rep.lag.toFixed(1)} s.`;
   li.append(n, what, why);
   $("reps").prepend(li);
 }
@@ -276,19 +259,34 @@ function checks({ view, checks: c }) {
   }));
 }
 
+const target = () => Math.max(1, Math.min(50, Math.round(+$("target").value) || 8));
+
 function summary() {
   ended = false;
-  stop();
+  stop(true);
   $("pause").disabled = true; $("progress").value = 1;
-  const done = reps.filter(r => r.counted), count = {};
+  if (!reps.length || !verdict) return call(...LIFTS[lift].none);
+  const count = {};
   for (const r of reps) if (r.cue.issue) count[r.cue.issue] = (count[r.cue.issue] || 0) + 1;
   const [worst] = Object.entries(count).sort((a, b) => b[1] - a[1]);
-  if (!reps.length) return call(...LIFTS[lift].none);
-  const clean = done.filter(r => r.sure && !r.cue.issue).length;
   const last = worst && reps.findLast(r => r.cue.issue === worst[0]);
-  call(`${done.length} ${done.length === 1 ? "rep" : "reps"}, ${clean} clean.`,
-       last ? `Work on this next: ${last.cue.say[lang]} It came up ${worst[1]} ${worst[1] === 1 ? "time" : "times"}.`
-            : "Nothing to fix in what this camera angle can show.");
+  const clean = reps.filter(r => r.counted && r.sure && !r.cue.issue).length;
+  if (!verdict.silent) speak(verdict, true);
+  call(verdict.say[lang], verdict.why[lang], verdict.mood, lang.slice(0, 2));
+  showEffort(verdict);
+  note(`${clean} clean.${last ? ` Most common fault: ${last.cue.why[lang]} (${worst[1]} ${worst[1] === 1 ? "time" : "times"})` : ""}`);
+  $("asked").textContent = "How hard did that feel? 10 means you had no rep left.";
+  $("feel").hidden = false; $("ask").hidden = false;
+}
+
+/* The lifter's own answer corrects the estimate, a bit at a time, for this exercise. */
+function felt(n) {
+  const old = +store.get(`effort ${lift}`) || 0, off = n - effort;
+  const now = Math.max(-3, Math.min(3, old + off / 2));
+  store.set(`effort ${lift}`, now.toFixed(2));
+  $("feel").hidden = true;
+  $("asked").textContent = Math.abs(off) < 1 ? `Got it. I had ${effort}, so I'm reading you well.`
+    : `Got it. I had ${effort}. I'll read your effort ${off > 0 ? "higher" : "lower"} from now on.`;
 }
 
 /* The skeleton, and a line to reach: knee height for the hips, shoulder height for the elbows. */
@@ -365,17 +363,24 @@ for (const [name, on] of [["dragover", true], ["dragleave", false], ["drop", fal
   });
 $("lang").onchange = async e => {
   lang = e.target.value;
-  try { localStorage.setItem("language", lang); } catch { /* storage is off */ }
-  if (audio) note(await loadVoice());
+  store.set("language", lang);
+  if (!$("go").hidden || !$("controls").hidden) note(await loadVoice());
 };
 
 info = await (await fetch("api/info")).json();
 $("lang").replaceChildren(...Object.entries(info.languages).map(([code, name]) => new Option(name, code)));
-for (const [key, { name }] of Object.entries(info.exercises)) {
+for (const [key, name] of Object.entries(info.exercises)) {
   const label = document.createElement("label"), input = document.createElement("input");
   Object.assign(input, { type: "radio", name: "lift", value: key, checked: key === lift });
   input.onchange = () => { lift = key; note(); reset(); };
   label.append(input, name); $("lifts").append(label);
 }
-try { const kept = localStorage.getItem("language"); if (info.languages[kept]) $("lang").value = lang = kept; } catch { /* storage is off */ }
+$("level").replaceChildren(...Object.entries(info.levels).map(([key, name]) => new Option(name.toLowerCase(), key)));
+$("level").value = store.get("level") in info.levels ? store.get("level") : "strict";
+$("level").onchange = async () => { store.set("level", $("level").value); if (!$("go").hidden) note(await loadVoice()); };
+$("target").value = store.get("target") || 8;
+$("target").onchange = () => { $("target").value = target(); store.set("target", target()); };
+$("setup").onsubmit = e => e.preventDefault();
+$("feel").append(...[5, 6, 7, 8, 9, 10].map(n => Object.assign(document.createElement("button"), { textContent: n, onclick: () => felt(n) })));
+const kept = store.get("language"); if (info.languages[kept]) $("lang").value = lang = kept;
 reset();

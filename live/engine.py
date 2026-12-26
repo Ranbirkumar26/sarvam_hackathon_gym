@@ -25,7 +25,6 @@ LEAN_OVER_SHIN = 12    # degrees the back may tip further than the shins. Filmed
 LEAN_ALONE = 55        # degrees, when the shins can't be seen
 HIPS_FIRST = 12        # degrees the back tips further while standing up
 CAVE = 0.80            # knee gap divided by ankle gap
-SLOWING, SPENT = 1.5, 2.0  # time to stand up, compared with the first three reps
 LOST_AFTER = 1.0       # seconds without a pose before a rep in progress is dropped
 LOST_STANDING = 3.0    # the same, for someone who was standing
 BLIND = 0.25           # seconds between frames; a rep with a longer gap is counted, not judged
@@ -50,6 +49,7 @@ class Rep:
     counted: bool = True
     slower: float = 1.0         # time to stand up, compared with the first three reps
     sure: bool = True           # False: too many frames were missed to judge it
+    slack: float = 0.0          # seconds the times may be off by, when frames are sparse
 
     def row(self) -> dict:
         return {**asdict(self), **{k: round(getattr(self, k), 2) for k in
@@ -79,22 +79,18 @@ def _mid(a: Point, b: Point) -> Point:
     return ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, min(a[2], b[2]))
 
 
-def tiring(rep: Rep, before: list[Rep], slack: float, lasting: bool = False) -> None:
-    """Compares the effort of this rep with the first three.
-
-    Arms vary more from rep to rep than legs do, so with `lasting` one slow rep isn't enough:
-    the one before must have been slow too, and this one must take over a second."""
+def pace(rep: Rep, before: list[Rep], slack: float) -> None:
+    """Compares the time this lift took with the first three. effort.py turns that into RPE."""
+    rep.slack = slack
     early = [r.up for r in before if r.counted and r.sure][:3]
-    if len(early) < 3:
-        return
-    usual = max(median(early), 0.1)
-    rep.slower = rep.up / usual
-    if lasting and (rep.up < 1.0 or before[-1].slower < 1.3):
-        return
-    if (rep.up - slack) / usual >= SPENT:
-        rep.issues.append("spent")
-    elif (rep.up - slack) / usual >= SLOWING:
-        rep.issues.append("slowing")
+    if early:
+        rep.slower = rep.up / max(median(early), 0.1)
+
+
+def stuck_after(before: list[Rep], extra: float = 0.0) -> float:
+    """Seconds into a lift after which the lifter is grinding, going by their own first reps."""
+    early = [r.up for r in before if r.counted and r.sure][:3]
+    return max(1.3, 1.6 * median(early) + extra) if early else math.inf  # nothing to compare the first rep with
 
 
 class LiveCoach:
@@ -110,6 +106,7 @@ class LiveCoach:
         self._phase = "finding"
         self._last: float | None = None
         self._up_at = 0.0
+        self._urged = False               # already shouted at during this lift
 
     def add(self, t: float, points: dict[str, Point] | None) -> dict:
         """Take one frame. Returns what to show now; `rep` is set on the frame a rep ends."""
@@ -126,7 +123,20 @@ class LiveCoach:
         s = self._height(t, points)
         frame = self._measure(t, s, points)
         rep = self._step(frame)
-        return self._state(s, rep)
+        return self._state(s, rep) | {"grind": self._grinding(t)}
+
+    def _grinding(self, t: float) -> bool:
+        """True once per lift, when it has taken much longer than usual and isn't finished."""
+        if self._phase not in ("up", "down"):
+            self._urged = False
+        if self._phase != "up" or self._urged:
+            return False
+        low = min(f.s for f in self._frames)
+        began = max(f.t for f in self._frames if f.s <= low + 0.12)   # a pause at the bottom isn't grinding
+        if t - began < stuck_after(self.reps):
+            return False
+        self._urged = True
+        return True
 
     def end(self) -> dict:
         """The video is over. A squat only counts once standing, so there is nothing left to call."""
@@ -264,7 +274,7 @@ class LiveCoach:
         slack = gap if gap > SPARSE else 0.0  # either end of a movement may fall between two frames
         if rep.down + slack < FAST_DOWN:
             rep.issues.append("fast")
-        tiring(rep, self.reps, slack)
+        pace(rep, self.reps, slack)
         return rep
 
     def _state(self, s: float | None = None, rep: Rep | None = None) -> dict:

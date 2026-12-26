@@ -4,14 +4,15 @@ from __future__ import annotations
 import json
 import math
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, Query, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from .cues import EXERCISES, LANGUAGES, LINES, Cues, lines_for, tone
+from .cues import EXERCISES, LANGUAGES, LEVELS, LINES, Cues, clips_for
 from .engine import LiveCoach, Point
 from .press import PressCoach
-from .voice import ROOT, TONES, VOICES, Voice, VoiceError, load_env
+from .tones import TONES, VOICES
+from .voice import ROOT, Voice, VoiceError, load_env
 
 JOINTS = tuple(f"{side}_{joint}" for joint in ("shoulder", "hip", "knee", "ankle", "elbow", "wrist")
                for side in ("left", "right"))
@@ -40,14 +41,15 @@ def read_frame(message: str) -> tuple[float, dict[str, Point] | None, bool]:
 
 
 @app.websocket("/live")
-async def live(ws: WebSocket, exercise: str = "squat") -> None:
+async def live(ws: WebSocket, exercise: str = "squat", target: int = 8, level: str = "strict", adjust: float = 0) -> None:
     # A page on another site must not be able to use this app through the visitor's browser.
     origin = ws.headers.get("origin")
-    if exercise not in EXERCISES or (origin and origin.split("://")[-1] != ws.headers.get("host")):
+    known = exercise in EXERCISES and level in LEVELS and 1 <= target <= 50 and math.isfinite(adjust)
+    if not known or (origin and origin.split("://")[-1] != ws.headers.get("host")):
         await ws.close(1008)
         return
     await ws.accept()
-    coach, cues = LiveCoach() if exercise == "squat" else PressCoach(exercise), Cues(exercise)
+    coach, cues = LiveCoach() if exercise == "squat" else PressCoach(exercise), Cues(exercise, target, level, adjust)
     try:
         while True:
             try:
@@ -59,6 +61,9 @@ async def live(ws: WebSocket, exercise: str = "squat") -> None:
             rep = state["rep"]
             if rep:
                 state["rep"] = {**rep.row(), "cue": cues.choose(rep)}
+            state["grind"] = cues.grind() if state.get("grind") else None
+            if over:
+                state["verdict"] = cues.verdict()
             await ws.send_json({"t": t, **state})
     except WebSocketDisconnect:
         pass
@@ -67,16 +72,18 @@ async def live(ws: WebSocket, exercise: str = "squat") -> None:
 @app.get("/api/info")
 def info() -> dict:
     return {"languages": LANGUAGES, "lines": LINES, "voice": bool(voice.key), "sample": SAMPLE.exists(),
-            "exercises": {key: {"name": name, "lines": lines_for(key)} for key, name in EXERCISES.items()},
-            "tones": {key: tone(key) for key in LINES}, "settings": TONES, "voices": VOICES, "flat": voice.flat}
+            "exercises": EXERCISES, "levels": LEVELS, "voices": {lang: list(names) for lang, names in VOICES.items()},
+            "clips": {key: {level: clips_for(key, level) for level in LEVELS} for key in EXERCISES},
+            "tones": {key: how for key, (how, _, _) in TONES.items()}, "strain": {key: s for key, (_, _, s) in TONES.items()},
+            "flat": voice.flat}
 
 
 @app.get("/voice/{language}/{key}.wav")
-async def speak(language: str, key: str, speaker: str = ""):
+async def speak(language: str, key: str, tone: str = "count", name: str = Query("", alias="voice")):
     if not voice.key:
         return JSONResponse({"error": "No Sarvam key yet. Add SARVAM_API_KEY to .env."}, 503)
     try:
-        return FileResponse(await voice.line(language, key, speaker), media_type="audio/wav")
+        return FileResponse(await voice.line(language, key, tone, name), media_type="audio/wav")
     except KeyError:
         return JSONResponse({"error": "No such line."}, 404)
     except VoiceError as e:

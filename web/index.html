@@ -14,6 +14,11 @@
   <div class="lang"><label>Coach speaks <select id="lang"></select></label> <a href="voice.html">Test the voice</a></div>
 </header>
 
+<form class="setup" id="setup">
+  <label>Target reps <input type="number" id="target" min="1" max="50" value="8" inputmode="numeric"></label>
+  <label>When you slack, the coach is <select id="level"></select></label>
+</form>
+
 <main>
   <section class="floor" aria-label="Your video">
     <div class="screen" id="screen">
@@ -44,6 +49,8 @@
     <div class="call" id="call" aria-live="assertive">
       <h1 id="say">Every rep gets a call before the next one starts.</h1>
       <p id="why"></p>
+      <div class="effort" id="effort" hidden><span id="rpe"></span><div class="bar" aria-hidden="true"><i id="rpebar"></i></div></div>
+      <div class="ask" id="ask" hidden><p id="asked">How hard did that feel? 10 means you had no rep left.</p><div id="feel"></div></div>
       <button id="sample" class="plain" hidden>Try the sample video</button>
     </div>
     <ol class="reps" id="reps" aria-label="Reps so far"></ol>
