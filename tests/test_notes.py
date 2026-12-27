@@ -182,7 +182,7 @@ def test_an_unfinished_or_empty_answer_gets_a_plain_second_try(sarvam, first):
     r = TestClient(server.app).post("/api/talk", json={"text": "How much protein should I eat?"}).json()
     assert r["reply"] == "Have dal and curd."
     one, two = [json.loads(a.content) for a in sarvam.asked if a.url.path == "/v2/chat/completions"]
-    assert one["response_format"] and "response_format" not in two and two["reasoning_effort"] is None
+    assert one["response_format"] and "response_format" not in two and two["max_tokens"] > one["max_tokens"]
 
 
 def test_the_plain_second_try_is_checked_like_the_first(sarvam):

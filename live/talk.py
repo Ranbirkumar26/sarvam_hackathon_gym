@@ -165,10 +165,11 @@ def refused(answer: object) -> bool:
 
 
 def request(turn: Turn, language: str, again: bool = False) -> dict:
-    """The second try is plain text, with no thinking and no topic rule. On some questions the first one never finishes its JSON."""
+    """The second try is plain text, without the topic rule. On some questions the first one fills its JSON with blank space
+    until the tokens run out, so it gets few of them. The second one thinks first, even when told not to, so it gets more."""
     name = {"en-IN": "simple Indian English", "hi-IN": "everyday spoken Hindi in Devanagari script, with common English gym words"}[language]
     system = SYSTEM.format(language=name, limit="" if again else LIMIT, seen=SEEN[turn.last is not None]) + "\nFacts: " + facts(turn)
-    how = {"reasoning_effort": None, "max_tokens": 300} if again else {"reasoning_effort": "low", "max_tokens": 1200, "response_format": {
+    how = {"reasoning_effort": "low", "max_tokens": 2000} if again else {"reasoning_effort": "low", "max_tokens": 600, "response_format": {
         "type": "json_schema", "json_schema": {"name": "coach", "strict": True, "schema": SCHEMA}}}
     return {"model": "sarvam-105b", "temperature": 0.2, **how,
             "messages": [{"role": "system", "content": system + ("\nWrite only the words you say out loud. No level and no JSON." if again else "")},
