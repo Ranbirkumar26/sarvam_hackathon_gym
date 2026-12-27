@@ -526,7 +526,16 @@ function bubble(who, text, level = "", language = "en") {
   const li = document.createElement("li");
   li.className = who === "me" ? "me" : level; li.lang = language.slice(0, 2); li.textContent = text;
   $("chat").append(li); $("chat").scrollTop = 1e6;
+  $("starters").hidden = true;
   history_.push({ who, text }); if (history_.length > 12) history_.shift();
+  return li;
+}
+
+/* Shown at once, so nobody wonders whether the coach heard them. It isn't part of the conversation. */
+function thinking() {
+  const li = Object.assign(document.createElement("li"), { className: "thinking", textContent: "…" });
+  li.setAttribute("aria-label", "The coach is thinking");
+  $("chat").append(li); $("chat").scrollTop = 1e6;
   return li;
 }
 
@@ -640,10 +649,16 @@ async function heard(text, said, aloud) {
   if (cam && !cam.on && START.test(text) && !$("go").hidden) return start();
   asking = false;
   $("hearing").textContent = "Thinking…";
-  const r = await fetch("api/talk", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
-    text, history: history_.slice(0, -1), goal: $("goal").value, food: $("food").value, last: lastSet, plan: myPlan, coach: lang }) });
-  const answer = await r.json();
-  if (!r.ok) throw new Error(answer.error);
+  const dots = thinking();
+  let answer;
+  try {
+    const r = await fetch("api/talk", { method: "POST", headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout(90000), body: JSON.stringify({
+      text, history: history_.slice(0, -1), goal: $("goal").value, food: $("food").value, last: lastSet, plan: myPlan, coach: lang }) });
+    answer = await r.json();
+    if (!r.ok) throw new Error(answer.error);
+  } catch (e) {
+    throw e.name === "TimeoutError" || e instanceof TypeError || e instanceof SyntaxError ? new Error("I couldn't reach the coach. Check the connection and ask again.") : e;
+  } finally { dots.remove(); }
   if (answer.level === "sos") return ring("asked");
   if (active()) return;
   const li = bubble("coach", answer.reply, answer.level === "none" ? "" : answer.level, answer.language);
@@ -670,9 +685,9 @@ async function showWeek() {
     week = await r.json();
   } catch { return; }
   const w = week.this_week;
-  $("weekText").textContent = w.sets ? `This week: ${w.sets} ${w.sets === 1 ? "set" : "sets"} on ${w.training_days} ${w.training_days === 1 ? "day" : "days"}, ${w.reps} reps, ${w.clean_percent}% clean. ${week.next_step}` : "";
+  $("weekText").textContent = !w.sets ? "Your week shows up here after your first set." : `This week: ${w.sets} ${w.sets === 1 ? "set" : "sets"} on ${w.training_days} ${w.training_days === 1 ? "day" : "days"}, ${w.reps} reps, ${w.clean_percent}% clean. ${week.next_step}`;
   $("checkin").hidden = !info.checkin;
-  $("week").hidden = !w.sets && !info.checkin;
+  $("week").hidden = false;
   if (info.report && $("pin").value) fetch("api/week", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pin: $("pin").value, sets: all }) }).catch(() => {});
 }
 
@@ -745,9 +760,14 @@ $("type").onsubmit = async e => {
   e.preventDefault();
   const text = $("typed").value.trim();
   if (!text) return;
-  $("typed").value = ""; wake();
-  try { await heard(text, null, false); } catch (x) { $("hearing").textContent = x.message || "That didn't work. Try again."; }
+  $("typed").value = "";
+  ask(text);
 };
+async function ask(text) {
+  wake();
+  try { await heard(text, null, false); } catch (x) { $("hearing").textContent = x.message || "That didn't work. Try again."; $("typed").value ||= text; }
+}
+for (const b of $("starters").children) b.onclick = () => ask(b.textContent);
 $("log").onclick = logSet;
 $("checkin").onclick = checkIn;
 $("planFile").onchange = e => { readPlan(e.target.files[0]); e.target.value = ""; };
@@ -779,7 +799,23 @@ $("lang").onchange = async e => {
   if (!$("go").hidden || !$("controls").hidden) note(await loadVoice());
 };
 
-info = await (await fetch("api/info")).json();
+/* Without the settings nothing works, so say so and offer another try. */
+async function getInfo() {
+  for (let n = 0; ; n++) {
+    try {
+      const r = await fetch("api/info", { signal: AbortSignal.timeout(70000) });   // a sleeping free host can take a minute
+      if (r.ok) return await r.json();
+    } catch { /* try again below */ }
+    if (n < 2) { await new Promise(done => setTimeout(done, 1000 * (n + 1))); continue; }
+    const box = Object.assign(document.createElement("p"), { className: "broken", textContent: "Can't reach the coach. Check your connection." });
+    const again = Object.assign(document.createElement("button"), { className: "plain", textContent: "Try again" });
+    box.setAttribute("role", "alert"); again.style.pointerEvents = "auto";
+    box.append(again); document.querySelector("header").after(box);
+    await new Promise(done => { again.onclick = done; });
+    box.remove(); n = -1;
+  }
+}
+info = await getInfo();
 $("lang").replaceChildren(...Object.entries(info.languages).map(([code, name]) => new Option(name, code)));
 for (const [key, name] of Object.entries(info.exercises)) {
   const label = document.createElement("label"), input = document.createElement("input");
@@ -797,6 +833,8 @@ $("target").value = store.get("target") || 8;
 $("target").onchange = () => { $("target").value = target(); store.set("target", target()); };
 $("weight").value = store.get(`weight ${lift}`) || "";
 $("weight").onchange = () => { store.set(`weight ${lift}`, weight() || ""); suggest(); };
+let typing;
+$("weight").oninput = () => { clearTimeout(typing); typing = setTimeout(suggest, 350); };     // once they pause, not on every key
 $("forget").onclick = () => { forget(); suggest(); };
 $("setup").onsubmit = e => e.preventDefault();
 $("feel").append(...[5, 6, 7, 8, 9, 10].map(n => Object.assign(document.createElement("button"), { textContent: n, onclick: () => felt(n) })));
@@ -809,9 +847,15 @@ $("pinRow").hidden = !info.alerts.length && !info.report; $("testAlert").hidden 
 $("contact").textContent = info.alerts.length ? `Alerts go to one contact by ${info.alerts.join(" and ")}. Enter the PIN to link this device. Without it, the siren still sounds but no message is sent.`
   : "No contact is set up on this copy of the app. The siren still sounds, and you'll see the message a contact would get.";
 $("testAlert").onclick = async () => { $("contact").textContent = "Sending…"; $("contact").textContent = outcome(await tell("test")); };
-$("talk").hidden = false;
+document.body.classList.remove("loading");
 showPlan();
 showHow();
 reset();
 suggest();
 showWeek();
+
+/* The body tracker is about 15 MB. Fetch it while the visitor reads, so the camera starts sooner. Not on a slow or metered connection. */
+const line_ = navigator.connection;
+if (!line_?.saveData && line_?.type !== "cellular" && !/2g|3g/.test(line_?.effectiveType || ""))
+  setTimeout(() => { for (const f of ["pose_solution_packed_assets.data", "pose_landmark_full.tflite", "pose_solution_simd_wasm_bin.wasm"])
+    fetch(`vendor/pose/${f}`, { priority: "low" }).then(r => r.blob()).catch(() => {}); }, 2500);

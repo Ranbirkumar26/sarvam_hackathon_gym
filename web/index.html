@@ -5,13 +5,15 @@
 <title>Agla Rep: a gym coach that talks between reps</title>
 <meta name="description" content="A gym coach that watches through your camera, corrects every rep out loud, answers your questions, and gets help if something goes wrong.">
 <link rel="icon" href="data:,">
+<link rel="preload" href="fonts/khand-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/hind-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="fonts/fonts.css">
 <link rel="stylesheet" href="style.css">
-<body>
+<body class="loading">
 <header>
   <a class="name" href="./">Agla Rep</a>
-  <fieldset class="lifts" id="lifts"><legend>Exercise</legend></fieldset>
-  <div class="lang"><label>Coach speaks <select id="lang"></select></label> <a href="voice.html">Test the voice</a></div>
+  <fieldset class="lifts" id="lifts"><legend>Exercise</legend><span class="ghost" aria-hidden="true"></span></fieldset>
+  <div class="lang"><label>Coach speaks <select id="lang"></select></label> <a href="voice.html">Test the voice</a> <a href="status.html">Live status</a></div>
 </header>
 
 <details class="safety" id="how" hidden>
@@ -71,15 +73,16 @@
   </section>
 
   <section class="coach">
-    <div class="call" id="call" aria-live="assertive">
+    <div class="call long" id="call" aria-live="assertive">
       <h1 id="say">Every rep gets a call before the next one starts.</h1>
-      <p id="why"></p>
+      <p id="why">Film from the side to check depth and back. Film from the front, feet in frame, to check knees.</p>
       <div class="effort" id="effort" hidden><span id="rpe"></span><div class="bar" aria-hidden="true"><i id="rpebar"></i></div></div>
       <div class="ask" id="ask" hidden><p id="asked">How hard did that feel? 10 means you had no rep left.</p><div id="feel"></div></div>
       <button id="sample" class="plain" hidden>Try the sample video</button>
     </div>
-    <section class="talk" id="talk" hidden aria-label="Talk to the coach">
+    <section class="talk" id="talk" aria-label="Talk to the coach">
       <ol id="chat" aria-live="polite"></ol>
+      <div class="starters" id="starters"><button type="button">How deep should I squat?</button><button type="button">Workout ke baad kya khaun?</button><button type="button">How much protein do I need?</button></div>
       <div class="talkbar"><button id="mic" class="mic">Talk to the coach</button>
         <button id="log" class="tool">Log a set by voice</button>
         <label class="tool">Read my plan <input type="file" id="planFile" accept="image/jpeg,image/png,application/pdf"></label>

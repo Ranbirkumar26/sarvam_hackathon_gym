@@ -7,12 +7,15 @@ import base64
 import hashlib
 import json
 import os
+import time
 from pathlib import Path
 
 import httpx
 
 from .cues import LINES
+from .health import Resting, Watched, log, product
 from .safety import FIXED
+from .store import Store
 from .tones import TONES, VOICES
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -21,6 +24,9 @@ MESSAGES = {
     403: "Sarvam didn't accept the API key. Check SARVAM_API_KEY in .env.",
     429: "Sarvam is busy. Try again in a minute.",
 }
+GIVE_UP = 40            # seconds, with every retry. Nobody waits longer than that for a coach
+KEEP_SOUND = 30 * 86400
+RESTING = "Sarvam isn't answering right now. Try again in a moment."
 
 
 def load_env(path: Path = ROOT / ".env") -> None:
@@ -36,20 +42,23 @@ class VoiceError(Exception):
 
 
 class Voice:
-    def __init__(self, transport: httpx.AsyncBaseTransport | None = None, folder: Path | None = None) -> None:
+    def __init__(self, transport: httpx.AsyncBaseTransport | None = None, folder: Path | None = None,
+                 store: Store | None = None) -> None:
         self.key = os.environ.get("SARVAM_API_KEY", "")
         self.model = os.environ.get("SARVAM_TTS_MODEL") or "bulbul:v4-flash"
         self.flat = False  # True once a model has refused the tone settings
         self.folder = folder or ROOT / "data" / "voice"
-        self.http = httpx.AsyncClient(base_url="https://api.sarvam.ai", timeout=60, transport=transport,
+        self.store = store
+        self.http = httpx.AsyncClient(base_url="https://api.sarvam.ai", timeout=25, transport=transport,
                                       headers={"api-subscription-key": self.key})
         self.gate = asyncio.Semaphore(5)
         self.locks: dict[Path, asyncio.Lock] = {}
 
-    async def line(self, language: str, key: str, tone: str, voice: str = "") -> Path:
-        """Only lines, tones and voices listed in this app can be asked for, so a visitor can't spend credits on their own text."""
+    async def line(self, language: str, key: str, tone: str, voice: str = "", may_make=None) -> Path:
+        """Only lines, tones and voices listed in this app can be asked for, so a visitor can't spend credits on their own text.
+        `may_make` is asked before a line that has never been made, because that costs credits."""
         text, (how, style, _) = LINES[key][language], TONES[tone]
-        return await self._keep(language, text, how, VOICES[language][voice or next(iter(VOICES[language]))][style])
+        return await self._keep(language, text, how, VOICES[language][voice or next(iter(VOICES[language]))][style], may_make)
 
     async def fixed(self, language: str, key: str, voice: str = "") -> Path:
         """A safety line. These are made once too, so they don't wait for the network in an emergency."""
@@ -66,12 +75,19 @@ class Voice:
         return {"model": self.model, "text": text, "language_code": language, "speaker": speaker,
                 "speech_sample_rate": 24000, "output_audio_codec": "wav"}
 
-    async def _keep(self, language: str, text: str, how: dict, speaker: str) -> Path:
+    async def _keep(self, language: str, text: str, how: dict, speaker: str, may_make=None) -> Path:
         name = hashlib.sha256(f"{self.model}|{speaker}|{language}|{text}|{how}".encode()).hexdigest()[:20]
         path = self.folder / f"{name}.wav"
         async with self.locks.setdefault(path, asyncio.Lock()):
             if not path.exists():
-                sound = await self._make(self._ask(language, text, speaker), how)
+                shared = self.store if self.store and self.store.shared else None    # a redeploy empties the disk, not Redis
+                sound = await shared.get(f"sound:{name}") if shared else None
+                if not sound:
+                    if may_make and not await may_make():
+                        raise VoiceError("That's a lot of new lines for one hour. Try again later.")
+                    sound = await self._make(self._ask(language, text, speaker), how)
+                    if shared:
+                        await shared.put(f"sound:{name}", sound, KEEP_SOUND)
                 path.parent.mkdir(parents=True, exist_ok=True)
                 part = path.with_suffix(".part")
                 part.write_bytes(sound)
@@ -96,12 +112,9 @@ class Voice:
         return await self._call("GET", path)
 
     async def _call(self, method: str, path: str, **kw) -> dict:
+        end = time.monotonic() + GIVE_UP
         for attempt in range(3):
-            async with self.gate:
-                try:
-                    r = await self.http.request(method, path, timeout=25, **kw)
-                except httpx.TransportError as e:
-                    raise VoiceError("Couldn't reach Sarvam. Check the connection.") from e
+            r = await self._once(method, path, min(25, end - time.monotonic()), **kw)
             if r.is_success:
                 try:
                     body = r.json()
@@ -110,29 +123,38 @@ class Voice:
                 if isinstance(body, dict):
                     return body
                 raise VoiceError("Sarvam sent something unexpected. Try again.")
-            if (r.status_code != 429 and r.status_code < 500) or attempt == 2:
+            if (r.status_code != 429 and r.status_code < 500) or attempt == 2 or time.monotonic() + 5 > end:
                 break
             await asyncio.sleep(attempt + 1)
-        print(f"sarvam {path} {r.status_code}: {r.text[:300]}")
+        log("sarvam_error", product=product(path), status=r.status_code)
         raise VoiceError(MESSAGES.get(r.status_code, "Sarvam had a problem. Try again."))
 
+    async def _once(self, method: str, path: str, timeout: float, **kw) -> httpx.Response:
+        """One call, timed. A product that keeps failing isn't asked for a while, so people get an answer at once."""
+        async with self.gate:
+            try:
+                with Watched(product(path)) as watched:
+                    r = await self.http.request(method, path, timeout=timeout, **kw)
+                    watched.answered(r.status_code)
+                    return r
+            except httpx.TransportError as e:
+                raise VoiceError("Couldn't reach Sarvam. Check the connection.") from e
+            except Resting as e:
+                raise VoiceError(RESTING) from e
+
     async def _make(self, ask: dict, how: dict) -> bytes:
-        tries = 0
+        tries, end = 0, time.monotonic() + GIVE_UP
         while True:
             toned = not self.flat
-            async with self.gate:
-                try:
-                    r = await self.http.post("/text-to-speech", json={**ask, **(how if toned else {})})
-                except httpx.TransportError as e:
-                    raise VoiceError("Couldn't reach Sarvam. Check the connection.") from e
+            r = await self._once("POST", "/text-to-speech", min(25, end - time.monotonic()), json={**ask, **(how if toned else {})})
             if r.is_success:
                 return base64.b64decode(r.json()["audios"][0])
             if r.status_code in (400, 422) and toned and any(word in r.text.lower() for word in how):
                 self.flat = True  # this model has no tone settings: better a flat voice than none
                 continue
             tries += 1
-            if (r.status_code != 429 and r.status_code < 500) or tries == 4:
+            if (r.status_code != 429 and r.status_code < 500) or tries == 4 or time.monotonic() + 8 > end:
                 break
             await asyncio.sleep(2 ** (tries - 1))
-        print(f"sarvam text-to-speech {r.status_code}: {r.text[:300]}")
+        log("sarvam_error", product="Bulbul", status=r.status_code, speaker=ask["speaker"])
         raise VoiceError(MESSAGES.get(r.status_code, f"Sarvam couldn't make this line with the voice {ask['speaker']}."))

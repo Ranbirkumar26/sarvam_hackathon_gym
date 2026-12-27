@@ -50,7 +50,7 @@ def test_sets_that_make_no_sense_are_dropped(bad):
 def owner(monkeypatch, tmp_path):
     monkeypatch.setenv("ALERT_PIN", "secret1")
     monkeypatch.setenv("REPORT_TOKEN", "t" * 32)
-    monkeypatch.setattr(server, "log", week.Log(tmp_path))
+    monkeypatch.setattr(server, "training", week.Log(tmp_path))
     return TestClient(server.app)
 
 
@@ -78,7 +78,7 @@ def test_without_settings_nothing_is_kept(monkeypatch, tmp_path):
 
 
 def test_my_week_is_open_but_keeps_nothing(monkeypatch, tmp_path):
-    monkeypatch.setattr(server, "log", week.Log(tmp_path))
+    monkeypatch.setattr(server, "training", week.Log(tmp_path))
     app = TestClient(server.app)
     assert app.post("/api/my-week", json={"sets": [a_set() | {"at": time.time() * 1000}]}).json()["this_week"]["sets"] == 1
     for bad in ({"sets": "x"}, {"sets": [{}] * 201}, {}):
@@ -152,7 +152,8 @@ def test_a_tamil_question_is_answered_and_spoken_in_tamil(sarvam):  # noqa: F811
                    "/v2/systemone": odds(.01, .01), "/v2/chat/completions": chat("Eat dal.")[0] if isinstance(chat("Eat dal."), list) else chat("Eat dal.")}
     r = TestClient(server.app).post("/api/talk", json={"text": "எவ்வளவு புரதம்?"}).json()
     assert r["reply"] == "பருப்பு சாப்பிடுங்கள்." and r["language"] == "ta-IN"
-    assert list(server.replies.values())[-1] == ("ta-IN", "பருப்பு சாப்பிடுங்கள்.") and "Eat dal." not in {t for _, t in server.replies.values()}
+    waiting = [json.loads(what) for key, (_, what) in server.store.near.items() if key.startswith("said/")]
+    assert waiting == [["ta-IN", "பருப்பு சாப்பிடுங்கள்."]]
     asked = json.loads(next(a for a in sarvam.asked if a.url.path == "/v2/chat/completions").content)
     assert asked["messages"][-1]["content"] == "How much protein?"
 

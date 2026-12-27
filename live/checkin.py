@@ -10,7 +10,8 @@ import re
 
 import httpx
 
-from .voice import VoiceError
+from .health import Resting, Watched, log
+from .voice import RESTING, VoiceError
 
 LONGEST = 240      # seconds a check-in may last. The page hangs up then
 
@@ -30,12 +31,16 @@ class CheckIn:
         """What the SDK expects from Sarvam: a signed address and a reference."""
         org, workspace, app = self.ids
         try:
-            r = await self.http.get(f"/orgs/{org}/workspaces/{workspace}/apps/{app}/url", params={"interaction_type": "call"},
-                                    headers={"X-API-Key": self.key})
+            with Watched("Voice Agents") as watched:
+                r = await self.http.get(f"/orgs/{org}/workspaces/{workspace}/apps/{app}/url", params={"interaction_type": "call"},
+                                        headers={"X-API-Key": self.key})
+                watched.answered(r.status_code)
             body = r.json() if r.is_success else None
+        except Resting as e:
+            raise VoiceError(RESTING) from e
         except (httpx.TransportError, ValueError) as e:
             raise VoiceError("Couldn't reach Sarvam Voice Agents. Try again.") from e
         if not isinstance(body, dict):
-            print(f"voice agent {r.status_code}: {r.text[:200]}")
+            log("sarvam_error", product="Voice Agents", status=r.status_code)
             raise VoiceError("The check-in agent didn't answer. Check the SARVAM_AGENT settings.")
         return body

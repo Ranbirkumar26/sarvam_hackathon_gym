@@ -6,6 +6,8 @@ import os
 
 import httpx
 
+from .health import log
+
 EVERY = 10 * 60     # seconds
 
 
@@ -23,4 +25,4 @@ async def stay_awake(url: str, every: float = EVERY, transport: httpx.AsyncBaseT
             try:
                 await web.get(url)
             except httpx.HTTPError as error:
-                print(f"keep awake: {type(error).__name__}")
+                log("keep_awake_failed", error=type(error).__name__)

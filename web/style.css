@@ -10,6 +10,24 @@ button, select, input { font: inherit; color: inherit; }
 :focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
 
 header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .75rem clamp(1rem, 3vw, 2.5rem); }
+/* The language names are in ten scripts. The device's own fonts draw them, so a visitor downloads only the script they pick. */
+#lang, #howLang { font-family: system-ui, sans-serif; }
+.lang #lang { width: 13.25rem; height: 2.1rem; } .setup #level { width: 5.75rem; height: 2.5rem; }
+@view-transition { navigation: auto; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .18s; }
+
+/* Grey blocks hold each place until the app's settings arrive, so nothing jumps. */
+.ghost { display: inline-block; min-width: 3rem; height: 1.1em; border-radius: 4px; background: #cbd5da; vertical-align: middle; }
+.lifts .ghost { width: 21.1rem; height: 2.45rem; }
+body:not(.loading) .lifts .ghost { display: none; }
+.loading :is(#lang, #level) { color: transparent; background: #cbd5da; }
+.loading :is(button, .pick) { pointer-events: none; }
+.loading :is(#cam, .talkbar button, .starters button) { opacity: .55; }
+@media (prefers-reduced-motion: no-preference) { .ghost, .loading :is(#lang, #level), .thinking { animation: wait 1.2s ease-in-out infinite alternate; } @keyframes wait { to { opacity: .45; } } }
+@media (prefers-reduced-motion: reduce) { @view-transition { navigation: none; } }
+.broken { margin: 0 clamp(1rem, 3vw, 2.5rem) 1rem; padding: .75rem 1rem; background: #fff; border-left: 6px solid var(--red); }
+.broken button { margin: 0 0 0 .75rem; }
+
 .name { font: 700 1.75rem/1 Khand, sans-serif; color: var(--ink); text-decoration: none; }
 .lang { color: var(--soft); }
 .lang a { color: var(--blue); margin-left: .5rem; white-space: nowrap; }
@@ -55,6 +73,8 @@ main { display: grid; grid-template-columns: minmax(0, 1.55fr) clamp(5.5rem, 8vw
 #planBox { background: #fff; border-radius: 6px; padding: .75rem 1rem; margin-bottom: .5rem; } #planBox ul { list-style: none; padding: 0; margin: .4rem 0; }
 #planBox li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem .75rem; padding: .3rem 0; border-top: 1px solid var(--line); }
 #planBox button { background: none; border: 0; color: var(--blue); text-decoration: underline; cursor: pointer; font: inherit; padding: .2rem 0; }
+.starters { display: flex; flex-wrap: wrap; gap: .4rem; }
+.starters button { background: none; border: 1px solid var(--line); border-radius: 999px; padding: .35rem .9rem; cursor: pointer; } .starters button:hover { background: #fff; }
 .week { background: #fff; border-radius: 6px; padding: .75rem 1rem; margin-bottom: .5rem; } .week p { margin: 0 0 .5rem; } .week p:empty { display: none; }
 #chat li p { margin: .4rem 0 0; }
 #howVideo { display: block; width: min(100%, 48rem); border-radius: 6px; background: var(--ink); }
@@ -152,11 +172,15 @@ h1:not(:lang(en)) { line-height: 1.25; font-size: clamp(2rem, 3.6vw, 3.5rem); }
 .moments small { color: var(--soft); font-size: .9375rem; }
 .moments .plain { margin: 0; min-width: 5rem; }
 .moments tr.on .plain { background: var(--yellow); border-color: var(--yellow); }
+.live th { text-align: left; font-weight: 600; color: var(--soft); padding: .5rem .75rem .5rem 0; border-bottom: 1px solid var(--line); }
+.live td:first-child { width: auto; } .live td:not(:first-child) { font-variant-numeric: tabular-nums; white-space: nowrap; } .live small { display: block; }
+.live .down strong { color: var(--red); } .test #app { margin-top: 1.25rem; }
 .after { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; margin: 1.25rem 0; }
 .after .plain { margin: 0; }
 
 @media (max-width: 60rem) {
   header { flex-wrap: wrap; }
+  .live { font-size: .9375rem; } .live td, .live th { padding-right: .4rem; } .live strong { font-size: 1.0625rem; }
   .moments select { margin: 0; max-width: 7.5rem; }
   main { grid-template-columns: minmax(0, 1fr) 5rem; }
   .coach { grid-column: 1 / -1; }

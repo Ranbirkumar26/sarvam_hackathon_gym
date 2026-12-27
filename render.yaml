@@ -1,4 +1,5 @@
-# Hosts Agla Rep on Render and redeploys on every push to main.
+# Hosts Agla Rep on Render and redeploys on every push to main, once the tests on GitHub pass.
+# A new version takes over only when it answers /health. Until then the old one keeps running.
 # Set it up once at https://render.com/deploy?repo=https://github.com/Ranbirkumar26/sarvam_hackathon_gym
 # Values marked "sync: false" are secrets. Render asks for them and they never go in this file.
 services:
@@ -8,9 +9,9 @@ services:
     region: singapore
     plan: free
     branch: main
-    autoDeployTrigger: commit
+    autoDeployTrigger: checksPass
     buildCommand: pip install -r requirements-live.txt
-    startCommand: uvicorn live.server:app --host 0.0.0.0 --port $PORT
+    startCommand: uvicorn live.server:app --host 0.0.0.0 --port $PORT --no-access-log --ws-max-size 8192
     healthCheckPath: /health
     buildFilter:
       paths: ["live/**", "web/**", "requirements-live.txt", "render.yaml"]
@@ -25,6 +26,11 @@ services:
         value: 40
       - key: MAX_TALKS_PER_DAY
         value: 500
+      - key: REDIS_URL       # the coach's sounds and the limits live here, so a redeploy doesn't lose them
+        fromService:
+          type: keyvalue
+          name: agla-rep-cache
+          property: connectionString
       - key: SARVAM_API_KEY
         sync: false
       - key: SARVAM_AGENT_ORG
@@ -45,3 +51,9 @@ services:
         sync: false
       - key: REPORT_TOKEN
         sync: false
+  - type: keyvalue
+    name: agla-rep-cache
+    plan: free
+    region: singapore
+    maxmemoryPolicy: allkeys-lru
+    ipAllowList: []          # only this app can reach it

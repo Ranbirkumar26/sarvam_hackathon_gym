@@ -2,12 +2,13 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import math
 import os
 import secrets
 import time
-from collections import OrderedDict, defaultdict, deque
+from collections import defaultdict
 from contextlib import asynccontextmanager
 from dataclasses import replace
 
@@ -20,8 +21,10 @@ from .alert import REASONS, Alerts
 from .checkin import LONGEST, CheckIn
 from .cues import EXERCISES, LANGUAGES, LEVELS, LINES, Cues, clips_for
 from .engine import LiveCoach, Point
+from .health import PRODUCTS, breaker, log, times
 from .memory import Past, plan
 from .press import PressCoach
+from .store import Store
 from .tones import TONES, VOICES
 from .voice import ROOT, Voice, VoiceError, load_env
 from .watch import Watch
@@ -39,8 +42,10 @@ async def starting(_: FastAPI):
     """Has the emergency messages translated in the background, before anyone needs them, and keeps a free host awake."""
     async def translate() -> None:
         alerts.local = await notes.alerts_in(voice, alerts.language, alerts.who)
-        print(f"alerts also in {alerts.language}: {len(alerts.local)} of {len(REASONS)}")
+        log("alerts_translated", language=alerts.language, lines=len(alerts.local), of=len(REASONS))
     tasks = [asyncio.create_task(translate())] if alerts.language and alerts.ways else []
+    if not training.file.exists() and (kept := await store.get("week")):      # a redeploy empties the disk
+        training.restore(kept)
     if url := awake.address():
         tasks.append(asyncio.create_task(awake.stay_awake(url)))
     yield
@@ -49,42 +54,42 @@ async def starting(_: FastAPI):
 
 
 app = FastAPI(title="Agla Rep", docs_url=None, redoc_url=None, lifespan=starting)
-voice = Voice()
+store = Store()
+voice = Voice(store=store)
 alerts = Alerts()
 checkin = CheckIn()
-log = week.Log(ROOT / "data")
+training = week.Log(ROOT / "data")
 MAX_SOUND = 1_100_000      # bytes: 30 seconds of 16 kHz speech, which is Sarvam's limit, and a little more
-replies: OrderedDict[str, tuple[str, str]] = OrderedDict()   # what the coach just said, waiting to be spoken
+WAIT_TO_SPEAK = 600        # seconds a reply is kept for the page to ask for its sound
 
 
 class Limit:
     """So many calls an hour from one address, and in total a day, to protect the Sarvam credits on a public link."""
 
-    def __init__(self, hourly: int, daily: int) -> None:
-        self.hourly, self.daily = hourly, daily
-        self.calls: dict[str, deque[float]] = defaultdict(deque)
+    def __init__(self, hourly: int, daily: int, name: str = "") -> None:
+        self.hourly, self.daily, self.name = hourly, daily, name or secrets.token_hex(4)
 
-    def take(self, who: str) -> bool:
-        now = time.monotonic()
-        if len(self.calls) > 5000:
-            self.calls = defaultdict(deque, {k: v for k, v in self.calls.items() if v and now - v[-1] < 86400})
-        for key, most, span in ((who, self.hourly, 3600), ("", self.daily, 86400)):
-            calls = self.calls[key]
-            while calls and now - calls[0] > span:
-                calls.popleft()
-            if len(calls) >= most:
-                return False
-        self.calls[who].append(now)
-        self.calls[""].append(now)
-        return True
+    async def take(self, who: str) -> bool:
+        who = hashlib.sha256(who.encode()).hexdigest()[:16]        # addresses aren't stored
+        if await store.count(f"limit:{self.name}:{who}", 3600) > self.hourly:
+            return False                                           # one busy visitor doesn't use up everyone's day
+        return await store.count(f"limit:{self.name}:all", 86400) <= self.daily
 
 
-limit = Limit(int(os.environ.get("MAX_TALKS_PER_HOUR") or 60), int(os.environ.get("MAX_TALKS_PER_DAY") or 600))
+def allowance(name: str, hourly: int, daily: int) -> Limit:
+    get = os.environ.get
+    return Limit(int(get(f"MAX_{name}_PER_HOUR") or hourly), int(get(f"MAX_{name}_PER_DAY") or daily), name.lower())
 
-calls = Limit(int(os.environ.get("MAX_CALLS_PER_HOUR") or 3), int(os.environ.get("MAX_CALLS_PER_DAY") or 20))   # voice check-ins
+
+limit = allowance("TALKS", 60, 600)
+calls = allowance("CALLS", 3, 20)              # voice check-ins
+new_lines = allowance("NEW_LINES", 500, 4000)  # coach lines that nobody has asked for yet. One set needs about 80
+MAX_SOCKETS, MAX_OPEN = 6, 200                 # open at once, from one visitor and in total
+LONGEST_SILENCE = 900                          # seconds without a frame before a socket is closed
+open_sockets: dict[str, int] = defaultdict(int)
 
 
-def visitor(request: Request) -> str:
+def visitor(request: Request | WebSocket) -> str:
     """Behind a host's proxy, set TRUST_PROXY to the header it writes the visitor's address in, like cf-connecting-ip
     on Render. 1 means x-forwarded-for, where the last address is the one the proxy itself saw."""
     header = os.environ.get("TRUST_PROXY", "")
@@ -138,6 +143,24 @@ def read_frame(message: str) -> tuple[float, dict[str, Point] | None, bool]:
     return t, {name: (n[i * 3], n[i * 3 + 1], n[i * 3 + 2]) for i, name in enumerate(JOINTS)}, False
 
 
+@asynccontextmanager
+async def seat(ws: WebSocket):
+    """One of a limited number of open sockets. False when there is no room."""
+    who = visitor(ws)
+    if open_sockets[who] >= MAX_SOCKETS or sum(open_sockets.values()) >= MAX_OPEN:
+        if not open_sockets[who]:
+            del open_sockets[who]
+        yield False
+        return
+    open_sockets[who] += 1
+    try:
+        yield True
+    finally:
+        open_sockets[who] -= 1
+        if not open_sockets[who]:
+            del open_sockets[who]
+
+
 @app.websocket("/live")
 async def live(ws: WebSocket, exercise: str = "squat", target: int = 8, level: str = "strict", adjust: float = 0,
                past: str = "") -> None:
@@ -149,13 +172,18 @@ async def live(ws: WebSocket, exercise: str = "squat", target: int = 8, level: s
     if not known or not ours(ws.headers):
         await ws.close(1008)
         return
+    async with seat(ws) as free:
+        await (coaching(ws, exercise, target, level, adjust, before) if free else ws.close(1013))
+
+
+async def coaching(ws: WebSocket, exercise: str, target: int, level: str, adjust: float, before: Past | None) -> None:
     await ws.accept()
     coach, cues = LiveCoach() if exercise == "squat" else PressCoach(exercise), Cues(exercise, target, level, adjust, before)
     try:
         await ws.send_json({"opening": cues.opening()})
         while True:
             try:
-                t, points, over = read_frame(await ws.receive_text())
+                t, points, over = read_frame(await asyncio.wait_for(ws.receive_text(), LONGEST_SILENCE))
             except (ValueError, KeyError, TypeError, AttributeError):
                 await ws.close(1003)
                 return
@@ -167,6 +195,8 @@ async def live(ws: WebSocket, exercise: str = "squat", target: int = 8, level: s
             if over:
                 state["verdict"] = cues.verdict()
             await ws.send_json({"t": t, **state})
+    except TimeoutError:
+        await ws.close(1000)
     except WebSocketDisconnect:
         pass
 
@@ -177,17 +207,23 @@ async def watching(ws: WebSocket, exercise: str = "squat") -> None:
     if exercise not in EXERCISES or not ours(ws.headers):
         await ws.close(1008)
         return
+    async with seat(ws) as free:
+        await (guarding(ws, Watch(exercise)) if free else ws.close(1013))
+
+
+async def guarding(ws: WebSocket, watch: Watch) -> None:
     await ws.accept()
-    watch = Watch(exercise)
     try:
         while True:
             try:
-                t, points, _ = read_frame(await ws.receive_text())
+                t, points, _ = read_frame(await asyncio.wait_for(ws.receive_text(), LONGEST_SILENCE))
             except (ValueError, KeyError, TypeError, AttributeError):
                 await ws.close(1003)
                 return
             if why := watch.add(t, points):
                 await ws.send_json({"trouble": why})
+    except TimeoutError:
+        await ws.close(1000)
     except WebSocketDisconnect:
         pass
 
@@ -204,7 +240,7 @@ async def hear(request: Request):
         return refuse(413, "That was too long. Keep it under 30 seconds.")
     if len(sound) < 1000 or sound[:4] != b"RIFF" or sound[8:12] != b"WAVE":
         return refuse(422, "That isn't a recording.")
-    if not limit.take(visitor(request)):
+    if not await limit.take(visitor(request)):
         return refuse(429, "That's a lot of talking for one hour. Take a break and try later.")
     try:
         text = (await voice.hear(sound))["text"]
@@ -231,7 +267,7 @@ async def converse(request: Request):
 
 async def converse_in(theirs: str, turn: talk.Turn, request: Request):
     """Another Indian language. Mayura turns it into English first, so every safety rule and check reads it too."""
-    if problem := paid(request, True, ""):
+    if problem := await paid(request, True, ""):
         return problem
     english = await notes.translate(voice, turn.text, theirs, "en-IN")
     if not english:
@@ -244,16 +280,14 @@ async def converse_in(theirs: str, turn: talk.Turn, request: Request):
         return answer | {"also": reply, "also_language": theirs}
     if not reply:
         return answer
-    replies.pop(answer["sound"].removeprefix("said/").removesuffix(".wav"), None)
-    return answer | {"reply": reply, "language": theirs, "sound": waiting_line(theirs, reply)}
+    await store.take(answer["sound"].removesuffix(".wav"))
+    return answer | {"reply": reply, "language": theirs, "sound": await waiting_line(theirs, reply)}
 
 
-def waiting_line(language: str, text: str) -> str:
+async def waiting_line(language: str, text: str) -> str:
     """Keeps a reply until the page asks to hear it, once."""
     ticket = secrets.token_urlsafe(16)
-    replies[ticket] = (language, text)
-    while len(replies) > 200:
-        replies.popitem(last=False)
+    await store.put(f"said/{ticket}", json.dumps([language, text]).encode(), WAIT_TO_SPEAK)
     return f"said/{ticket}.wav"
 
 
@@ -263,7 +297,7 @@ async def answer_to(turn: talk.Turn, request: Request):
     if not answer:
         if not voice.key:
             return refuse(503, "Talking needs a Sarvam key in .env.")
-        if not limit.take(visitor(request)):
+        if not await limit.take(visitor(request)):
             return refuse(429, "That's a lot of talking for one hour. Take a break and try later.")
         try:
             # Prism looks for danger while Sarvam 105B writes the answer. Either can raise the alarm.
@@ -284,13 +318,13 @@ async def answer_to(turn: talk.Turn, request: Request):
                 if answer["key"] == "trouble" and honest != said:     # it was all about a set that never happened
                     answer = talk.fixed("no_set", language)
                 if answer["key"] == "trouble":
-                    print("no usable answer:", str(body)[:400])
+                    log("no_usable_answer", language=language)       # never the words: they are about one person
         except VoiceError as e:
             return refuse(502, str(e))
     if answer["key"]:
         answer["sound"] = f"safety/{language}/{answer['key']}.wav"
     else:
-        answer["sound"] = waiting_line(language, answer["reply"])
+        answer["sound"] = await waiting_line(language, answer["reply"])
     return answer
 
 
@@ -298,7 +332,7 @@ async def answer_to(turn: talk.Turn, request: Request):
 async def log_set(request: Request):
     """A spoken set, like "bench, 60 kilos, 8 reps", as numbers. Sarvam Dictate does both steps in one call."""
     sound = await read_body(request, MAX_SOUND)
-    if problem := paid(request, sound is not None and len(sound) >= 1000 and sound[:4] == b"RIFF" and sound[8:12] == b"WAVE", "That isn't a recording."):
+    if problem := await paid(request, sound is not None and len(sound) >= 1000 and sound[:4] == b"RIFF" and sound[8:12] == b"WAVE", "That isn't a recording."):
         return problem
     try:
         return await notes.dictate(voice, sound)
@@ -310,7 +344,7 @@ async def log_set(request: Request):
 async def read_plan(request: Request):
     """A photo or PDF of a training plan or diet chart, read by Document AI. Nothing is kept here."""
     data = await read_body(request, notes.MAX_FILE)
-    if problem := paid(request, data is not None and notes.kind(data) is not None, "Use a photo (JPG or PNG) or a PDF, up to 8 MB."):
+    if problem := await paid(request, data is not None and notes.kind(data) is not None, "Use a photo (JPG or PNG) or a PDF, up to 8 MB."):
         return problem
     try:
         return await notes.read_plan(voice, data)
@@ -318,7 +352,7 @@ async def read_plan(request: Request):
         return refuse(502, str(e))
 
 
-def paid(request: Request, good: bool, why: str) -> JSONResponse | None:
+async def paid(request: Request, good: bool, why: str) -> JSONResponse | None:
     """The checks before anything that spends credits. None means go ahead."""
     if not ours(request.headers):
         return refuse(403, "Use the app's own page.")
@@ -326,15 +360,16 @@ def paid(request: Request, good: bool, why: str) -> JSONResponse | None:
         return refuse(503, "This needs a Sarvam key in .env.")
     if not good:
         return refuse(422, why)
-    return None if limit.take(visitor(request)) else refuse(429, "That's a lot for one hour. Take a break and try later.")
+    return None if await limit.take(visitor(request)) else refuse(429, "That's a lot for one hour. Take a break and try later.")
 
 
 @app.get("/said/{ticket}.wav")
 async def said(ticket: str, name: str = Query("", alias="voice")):
     """Speaks a reply once. Only replies this server wrote can be spoken, so it can't be used as a free voice service."""
-    if ticket not in replies or not voice.key:
+    kept = await store.take(f"said/{ticket}") if voice.key else None
+    if not kept:
         return refuse(404, "That reply is gone.")
-    language, text = replies.pop(ticket)
+    language, text = json.loads(kept)
     try:
         return Response(await voice.reply(language, text, name if name in VOICES[language] else ""), media_type="audio/wav",
                         headers={"Cache-Control": "no-store"})
@@ -374,7 +409,10 @@ async def keep_week(request: Request):
     if not ours(request.headers) or not body or not isinstance(body.get("pin"), str) or len(body["pin"]) > 100:
         return refuse(422, "That isn't a training log.")
     try:
-        return {"kept": True} if log.keep(body["pin"], body.get("sets")) else refuse(403, "This device isn't linked.")
+        if not training.keep(body["pin"], body.get("sets")):
+            return refuse(403, "This device isn't linked.")
+        await store.put("week", training.file.read_bytes(), 60 * 86400)
+        return {"kept": True}
     except ValueError:
         return refuse(422, "That isn't a training log.")
 
@@ -383,7 +421,7 @@ async def keep_week(request: Request):
 def weekly_report(request: Request):
     """For the Cowork agent that emails the report. Needs REPORT_TOKEN."""
     given = request.headers.get("authorization", "").removeprefix("Bearer ").strip() or request.headers.get("x-api-key", "")
-    facts = log.read(given[:200])
+    facts = training.read(given[:200])
     return facts or refuse(401, "A report key is needed.")
 
 
@@ -403,7 +441,7 @@ async def agent_link(request: Request, org: str, workspace: str, agent: str):
         return refuse(403, "Use the app's own page.")
     if not checkin.on:
         return refuse(503, "The check-in isn't set up on this copy of the app.")
-    if not calls.take(visitor(request)):
+    if not await calls.take(visitor(request)):
         return refuse(429, "That's enough check-ins for now. Try again later.")
     try:
         return await checkin.link()
@@ -425,12 +463,36 @@ async def raise_alarm(request: Request):
     pin, place = body.get("pin") or "", body.get("place") or ""
     if not isinstance(pin, str) or not isinstance(place, str) or len(pin) > 100 or len(place) > 200:
         return refuse(422, "That isn't an alert.")
-    return await alerts.send(body["reason"], pin, place)
+    # A page that lost the connection asks again with the same key. It gets the first answer, not a second message.
+    given = request.headers.get("idempotency-key", "")
+    if not 8 <= len(given) <= 100:
+        return await alerts.send(body["reason"], pin, place)
+    key = hashlib.sha256(json.dumps([given, body["reason"], pin, place]).encode()).hexdigest()
+    task = sending.get(key)
+    if not task:
+        while len(sending) >= 200:
+            sending.pop(next(iter(sending)))
+        task = sending[key] = asyncio.create_task(alerts.send(body["reason"], pin, place))
+    result = await asyncio.shield(task)        # it goes out even if the page has gone
+    if not result["sent"] and sending.get(key) is task:
+        del sending[key]                       # nothing went out, so asking again must really try again
+    return result
+
+
+sending: dict[str, asyncio.Task] = {}
 
 
 @app.get("/health")
 def health() -> dict:
     return {"ok": True}
+
+
+@app.get("/api/status")
+def status() -> dict:
+    """Numbers for the status page. Counts and times only, since this copy of the app started."""
+    return {"since": times.started, "version": os.environ.get("RENDER_GIT_COMMIT", "")[:7], "shared": store.shared,
+            "people": len(open_sockets), "app": times.of("app"),
+            "sarvam": [times.of(name) | {"job": job, "resting": breaker.resting(name)} for name, job in PRODUCTS.items()]}
 
 
 @app.get("/api/info")
@@ -440,7 +502,7 @@ def info() -> dict:
             "clips": {key: {level: clips_for(key, level) for level in LEVELS} for key in EXERCISES},
             "tones": {key: how for key, (how, _, _) in TONES.items()}, "strain": {key: s for key, (_, _, s) in TONES.items()},
             "flat": voice.flat, "alerts": alerts.ways, "safety": safety.FIXED,
-            "report": log.on, "checkin": LONGEST if checkin.on else 0, "how": dubbed()}
+            "report": training.on, "checkin": LONGEST if checkin.on else 0, "how": dubbed()}
 
 
 @app.get("/api/plan")
@@ -452,11 +514,11 @@ def next_set(past: str = ""):
 
 
 @app.get("/voice/{language}/{key}.wav")
-async def speak(language: str, key: str, tone: str = "count", name: str = Query("", alias="voice")):
+async def speak(request: Request, language: str, key: str, tone: str = "count", name: str = Query("", alias="voice")):
     if not voice.key:
         return JSONResponse({"error": "No Sarvam key yet. Add SARVAM_API_KEY to .env."}, 503)
     try:
-        return FileResponse(await voice.line(language, key, tone, name), media_type="audio/wav")
+        return FileResponse(await voice.line(language, key, tone, name, lambda: new_lines.take(visitor(request))), media_type="audio/wav")
     except KeyError:
         return JSONResponse({"error": "No such line."}, 404)
     except VoiceError as e:
@@ -468,15 +530,46 @@ def sample() -> FileResponse:
     return FileResponse(SAMPLE, media_type="video/mp4")
 
 
+# blob: is for the Voice Agents SDK's sound worklet, wasm for the body tracker.
+POLICY = ("default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; "
+          "img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' blob: data: https://*.sarvam.ai wss://*.sarvam.ai; "
+          "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'")
+
+
 @app.middleware("http")
 async def headers(request, call_next):
-    response = await call_next(request)
+    began, name = time.monotonic(), secrets.token_hex(6)
+    try:
+        response = await call_next(request)
+    except Exception as e:
+        log("crash", id=name, method=request.method, route=route(request), error=type(e).__name__)
+        raise
+    took = time.monotonic() - began
+    if request.url.path != "/health":          # the host asks every few seconds
+        times.add("app", took, response.status_code < 500)
+        log("request", id=name, method=request.method, route=route(request), status=response.status_code, ms=round(took * 1000))
+    response.headers["X-Request-ID"] = name
+    response.headers["Strict-Transport-Security"] = "max-age=31536000"
+    response.headers["Referrer-Policy"] = "same-origin"
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Permissions-Policy"] = "camera=(self), microphone=(self)"
-    response.headers["Content-Security-Policy"] = "frame-ancestors 'self'"
-    if not request.url.path.startswith(("/vendor", "/fonts", "/voice")):
+    response.headers["Content-Security-Policy"] = POLICY
+    kept = next((age for start, age in KEPT.items() if request.url.path.startswith(start)), 0) if response.status_code < 400 else 0
+    if kept:
+        response.headers["Cache-Control"] = f"public, max-age={kept}"
+    elif response.headers.get("Cache-Control") != "no-store":
         response.headers["Cache-Control"] = "no-cache"
     return response
+
+
+KEPT = {"/vendor/": 30 * 86400, "/fonts/": 30 * 86400, "/voice/": 3600}     # seconds a browser may keep these without asking
+
+
+def route(request: Request) -> str:
+    """The kind of page, not the address: /said/{ticket}.wav, never the ticket."""
+    found = request.scope.get("route")
+    path = getattr(found, "path", "")
+    return path or request.url.path[:80]
 
 
 app.mount("/", StaticFiles(directory=ROOT / "web", html=True), name="web")

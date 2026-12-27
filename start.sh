@@ -6,4 +6,4 @@ cd "$(dirname "$0")"
 [ -d .venv-live ] || python3 -m venv .venv-live
 .venv-live/bin/pip install -q -r requirements-live.txt
 echo "Open http://localhost:8001"
-exec .venv-live/bin/uvicorn live.server:app --port "${PORT:-8001}"
+exec .venv-live/bin/uvicorn live.server:app --port "${PORT:-8001}" --no-access-log --ws-max-size 8192

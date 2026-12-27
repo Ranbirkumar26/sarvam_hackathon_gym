@@ -86,13 +86,19 @@ export function okay() {
   sayLine(good.url, good.text, me.language, true).then(onClear);
 }
 
+/* Tries again when the network drops. The key tells the server that it is the same emergency, so only one message goes out. */
 export async function tell(reason) {
-  try {
-    const r = await fetch("api/alert", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ reason, pin: store.get("alert pin"), place: store.get("alert place") }) });
-    if (!r.ok) throw 0;
-    return await r.json();
-  } catch { return { sent: [], failed: ["the network"], preview: "", why: "" }; }
+  const key = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  const body = JSON.stringify({ reason, pin: store.get("alert pin"), place: store.get("alert place") });
+  for (let n = 0; n < 4; n++) {
+    if (n) await new Promise(done => setTimeout(done, 1500 * n));
+    try {
+      const r = await fetch("api/alert", { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": key }, body, signal: AbortSignal.timeout(20000) });
+      if (r.ok) return await r.json();
+      if (r.status < 500) break;
+    } catch { /* no connection, or no answer: try again */ }
+  }
+  return { sent: [], failed: ["the network"], preview: "", why: "" };
 }
 
 export function outcome({ sent, failed, preview, why }) {

@@ -115,6 +115,10 @@ class Log:
         fresh.replace(self.file)
         return True
 
+    def restore(self, kept: bytes) -> None:
+        self.file.parent.mkdir(parents=True, exist_ok=True)
+        self.file.write_bytes(kept)
+
     def read(self, token: str) -> dict | None:
         """None when the token is wrong."""
         if not self._matches(token, self.token):

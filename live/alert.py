@@ -14,6 +14,8 @@ from collections import deque
 
 import httpx
 
+from .health import log
+
 REASONS = {
     "stuck": "looks stuck under a weight",
     "fallen": "seems to have fallen",
@@ -99,11 +101,11 @@ class Alerts:
             try:
                 r = await self.http.post(url, **kw)
             except httpx.TransportError as e:
-                print(f"alert by {name}: {type(e).__name__}")   # never the address, which can hold a token
+                log("alert_failed", way=name, error=type(e).__name__)   # never the address, which can hold a token
             else:
                 if r.is_success:
                     return True
-                print(f"alert by {name}: {r.status_code} {r.text[:200]}")
+                log("alert_failed", way=name, status=r.status_code)
                 if r.status_code < 500 and r.status_code != 429:
                     return False
             await asyncio.sleep(attempt + 0.5)
