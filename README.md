@@ -58,7 +58,7 @@ Open http://localhost:8001. The first run creates `.env`; put your Sarvam API ke
 
 ## Put it online
 
-Open [this link](https://render.com/deploy?repo=https://github.com/Ranbirkumar26/sarvam_hackathon_gym), sign in to Render and paste your Sarvam key when it asks. `render.yaml` holds the rest. Every push to `main` redeploys the app.
+Open [this link](https://render.com/deploy?repo=https://github.com/Ranbirkumar26/sarvam_hackathon_gym), sign in to Render and paste your Sarvam key when it asks. `render.yaml` holds the rest. Every push to `main` redeploys the app. Render's free plan sleeps after 15 quiet minutes, so the app visits itself every 10. Set `KEEP_AWAKE` to 0 to stop that.
 
 ## What it checks
 

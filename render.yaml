@@ -19,6 +19,8 @@ services:
         value: 3.12.8
       - key: TRUST_PROXY
         value: cf-connecting-ip
+      - key: KEEP_AWAKE      # a visit every 10 minutes, so the free plan doesn't sleep. 0 turns it off
+        value: "1"
       - key: MAX_TALKS_PER_HOUR
         value: 40
       - key: MAX_TALKS_PER_DAY

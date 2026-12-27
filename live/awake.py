@@ -1,0 +1,26 @@
+"""Keeps a free Render service awake: Render stops one that gets no visits for 15 minutes, and waking takes a minute."""
+from __future__ import annotations
+
+import asyncio
+import os
+
+import httpx
+
+EVERY = 10 * 60     # seconds
+
+
+def address() -> str:
+    """The app's own public address, or nothing when it isn't on Render or KEEP_AWAKE is off."""
+    site = os.getenv("RENDER_EXTERNAL_URL", "").rstrip("/")
+    return f"{site}/health" if site and os.getenv("KEEP_AWAKE") == "1" else ""
+
+
+async def stay_awake(url: str, every: float = EVERY, transport: httpx.AsyncBaseTransport | None = None) -> None:
+    """Visits the app through its public address, since only visits from outside count. A failed visit is retried next time."""
+    async with httpx.AsyncClient(timeout=30, transport=transport) as web:
+        while True:
+            await asyncio.sleep(every)
+            try:
+                await web.get(url)
+            except httpx.HTTPError as error:
+                print(f"keep awake: {type(error).__name__}")

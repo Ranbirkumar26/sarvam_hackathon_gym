@@ -15,7 +15,7 @@ from fastapi import FastAPI, Query, Request, Response, WebSocket, WebSocketDisco
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import notes, safety, talk, week
+from . import awake, notes, safety, talk, week
 from .alert import REASONS, Alerts
 from .checkin import LONGEST, CheckIn
 from .cues import EXERCISES, LANGUAGES, LEVELS, LINES, Cues, clips_for
@@ -36,13 +36,15 @@ load_env()
 
 @asynccontextmanager
 async def starting(_: FastAPI):
-    """Has the emergency messages translated in the background, before anyone needs them."""
+    """Has the emergency messages translated in the background, before anyone needs them, and keeps a free host awake."""
     async def translate() -> None:
         alerts.local = await notes.alerts_in(voice, alerts.language, alerts.who)
         print(f"alerts also in {alerts.language}: {len(alerts.local)} of {len(REASONS)}")
-    task = asyncio.create_task(translate()) if alerts.language and alerts.ways else None
+    tasks = [asyncio.create_task(translate())] if alerts.language and alerts.ways else []
+    if url := awake.address():
+        tasks.append(asyncio.create_task(awake.stay_awake(url)))
     yield
-    if task:
+    for task in tasks:
         task.cancel()
 
 
