@@ -75,13 +75,36 @@ function showEffort(cue) {
 }
 
 /* Body tracking runs here, in the browser. */
-async function loadPose() {
-  if (pose) return;
+/* The camera uses the light model: it takes a third less time for each frame, and found the same reps in the test videos.
+   A video file can wait, so it gets the full one. */
+async function loadPose(live = false) {
+  if (pose) return tune(live);
   const p = new Pose({ locateFile: f => `vendor/pose/${f}` });
-  p.setOptions({ modelComplexity: 1, smoothLandmarks: true, minDetectionConfidence: .5, minTrackingConfidence: .5 });
+  p.setOptions({ modelComplexity: live ? 0 : 1, smoothLandmarks: true, minDetectionConfidence: .5, minTrackingConfidence: .5 });
   p.onResults(r => { latest = r.poseLandmarks || null; });
   await p.initialize();
-  pose = p;
+  pose = p; light = live;
+}
+let light = false;
+async function tune(live) {
+  if (live === light) return;
+  pose.setOptions({ modelComplexity: live ? 0 : 1 });
+  await pose.initialize();
+  light = live;
+}
+
+/* The same test as knees_seen in engine.py: knees under the bottom edge are only guessed at. */
+const kneesSeen = p => [LK, RK].some(i => p[i].v >= .6 && p[i].y < .99 || p[i].v >= .4 && p[i].y < .93);
+let hiddenSince = null, toldBack = false;
+function stepBack(p, t) {
+  if (lift !== "squat" || !$("alarm").hidden) return;
+  if (p && kneesSeen(p)) {
+    if (toldBack) { toldBack = false; call("Good. Stay there.", cam.on ? "Your knees are in the picture. Carry on." : LIFTS.squat.film); }
+    hiddenSince = null;
+  } else if (t - (hiddenSince ??= t) > 1.5 && !toldBack) {
+    toldBack = true;
+    call("Step back.", LIFTS.squat.lost, "fix");
+  }
 }
 
 const weight = () => +$("weight").value || 0;
@@ -421,6 +444,7 @@ async function openCamera() {
     if (url) { URL.revokeObjectURL(url); url = null; }
     video.removeAttribute("src"); video.onerror = null; video.srcObject = stream;
     await video.play();
+    hiddenSince = null; toldBack = false;
     cam = { stream, began: performance.now(), on: false, moved: 0, watch: null, mute: silent };
     for (const e of [video, overlay]) { e.hidden = false; e.classList.toggle("mirror", facing === "user"); }
     $("drop").hidden = $("sample").hidden = true; $("controls").hidden = false;
@@ -429,7 +453,7 @@ async function openCamera() {
     call("Getting ready.", "Loading the body tracker and the coach's voice.");
     const mine = cam;
     if (stream.getAudioTracks().length) { ears?.close(); ears = new Ears(stream); await ears.open(); }
-    const [, trouble] = await Promise.all([loadPose(), loadVoice(), prepare(safe())]);
+    const [, trouble] = await Promise.all([loadPose(true), loadVoice(), prepare(safe())]);
     if (cam !== mine) return;
     latest = null; pose.reset(); await pose.send({ image: video });
     lookOut(); see(mine); stayAwake();
@@ -469,7 +493,7 @@ function see(mine) {
       await pose.send({ image: video });
       if (cam !== mine) return;
       const p = joints();
-      draw(p);
+      draw(p); stepBack(p, t);
       const frame = JSON.stringify({ t, p: p && p.flatMap(j => [j.x * video.videoWidth / video.videoHeight, j.y, j.v]).map(n => +n.toFixed(4)) });
       if (mine.watch?.readyState === 1) mine.watch.send(frame);
       if (mine.on && socket?.readyState === 1) { waiting++; socket.send(frame); setOver(t); }
@@ -854,8 +878,8 @@ reset();
 suggest();
 showWeek();
 
-/* The body tracker is about 15 MB. Fetch it while the visitor reads, so the camera starts sooner. Not on a slow or metered connection. */
+/* The body tracker is about 12 MB. Fetch it while the visitor reads, so the camera starts sooner. Not on a slow or metered connection. */
 const line_ = navigator.connection;
 if (!line_?.saveData && line_?.type !== "cellular" && !/2g|3g/.test(line_?.effectiveType || ""))
-  setTimeout(() => { for (const f of ["pose_solution_packed_assets.data", "pose_landmark_full.tflite", "pose_solution_simd_wasm_bin.wasm"])
+  setTimeout(() => { for (const f of ["pose_solution_packed_assets.data", "pose_landmark_lite.tflite", "pose_solution_simd_wasm_bin.wasm"])
     fetch(`vendor/pose/${f}`, { priority: "low" }).then(r => r.blob()).catch(() => {}); }, 2500);

@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from live.engine import LiveCoach  # noqa: E402
 from live.server import JOINTS  # noqa: E402
 from live.watch import Watch  # noqa: E402
 
@@ -142,3 +143,79 @@ def test_real_reps_never_raise_a_check():
         p = {n: tuple(row[1 + i * 3:4 + i * 3]) for i, n in enumerate(JOINTS[:8])}
         p |= {f"{s}_{j}": (0, 0, 0) for s in ("left", "right") for j in ("elbow", "wrist")}
         assert watch.add(row[0], p) is None
+
+
+# A laptop camera at about 6 frames a second, as filmed. See laptop_squat.txt.
+ROWS = [(float(t), [int(v) / 100 for v in p.split(",")]) for t, p in
+        (line.split(";") for line in (Path(__file__).parent / "laptop_squat.txt").read_text().splitlines() if line and line[0] != "#")]
+SQUAT, NEAR = [r for r in ROWS if r[0] < 50], [r for r in ROWS if r[0] > 50]
+
+
+def film(rows, start=0.0, times=1, every=.17):
+    """Plays the rows at an even rate. Returns the frames and the time they end."""
+    out, t = [], start
+    for _ in range(times):
+        at = rows[0][0]
+        while at <= rows[-1][0]:
+            i = max(i for i, r in enumerate(rows) if r[0] <= at)
+            (a, p), (b, q) = rows[i], rows[min(i + 1, len(rows) - 1)]
+            out.append((t, [x + (y - x) * (at - a) / max(b - a, 1e-6) for x, y in zip(p, q, strict=True)]))
+            at, t = at + every, t + every
+    return out, t
+
+
+def closer(frames, zoom):
+    """The same person nearer the camera. Knees that leave the picture get what the tracker really gave them there:
+    a place just under the hips, half sure."""
+    out = []
+    for t, p in frames:
+        q = list(p)
+        for i in range(len(JOINTS)):
+            q[i * 3], q[i * 3 + 1] = .9 + (p[i * 3] - .85) * zoom, .24 + (p[i * 3 + 1] - .45) * zoom
+        for s in ("left", "right"):
+            shoulder, hip, knee = (JOINTS.index(f"{s}_{j}") * 3 for j in ("shoulder", "hip", "knee"))
+            if q[knee + 1] > .97:
+                q[knee + 1], q[knee + 2] = max(q[hip + 1] + .23 * (q[hip + 1] - q[shoulder + 1]), .95), .5
+        out.append((t, q))
+    return out
+
+
+def hands_up(frames):
+    out = []
+    for t, p in frames:
+        q = list(p)
+        for s in ("left", "right"):
+            shoulder, wrist = JOINTS.index(f"{s}_shoulder") * 3, JOINTS.index(f"{s}_wrist") * 3
+            q[wrist:wrist + 3] = [q[shoulder], q[shoulder + 1] + .03, .95]
+        out.append((t, q))
+    return out
+
+
+def seen_by(thing, frames):
+    return [thing.add(t, {n: tuple(p[i * 3:i * 3 + 3]) for i, n in enumerate(JOINTS)}) for t, p in frames]
+
+
+def test_the_filmed_squat_counts_every_time_and_raises_no_check():
+    frames, _ = film(SQUAT, times=4)
+    assert [s["rep"].counted for s in seen_by(LiveCoach(), frames) if s["rep"]] == [True] * 4
+    assert not any(seen_by(Watch(), hands_up(frames)))
+
+
+@pytest.mark.parametrize("zoom", [1, 1.4, 1.8, 2, 2.2])
+@pytest.mark.parametrize("then", [1.8, 2.2, 2.5, 3])
+def test_standing_close_with_hands_up_is_not_being_stuck(zoom, then):
+    squats, t = film(SQUAT, times=3)
+    still = [(t + i * .17, SQUAT[0][1]) for i in range(1, 60)]
+    assert not any(seen_by(Watch(), closer(squats, zoom) + hands_up(closer(still, then))))
+
+
+def test_no_rep_is_judged_on_guessed_knees():
+    near, _ = film(NEAR, times=4)
+    assert {s["phase"] for s in seen_by(LiveCoach(), near)} == {"finding"}
+
+
+def test_really_stuck_at_the_bottom_is_still_caught_on_a_laptop():
+    down, t = film([r for r in SQUAT if r[0] <= 42.48])
+    held = [(t + i * .17, SQUAT[9][1]) for i in range(60)]
+    start = [(i * .17 - 3, SQUAT[0][1]) for i in range(17)]
+    assert [w for w in seen_by(Watch(), hands_up(start + down + held)) if w] == ["stuck"]

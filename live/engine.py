@@ -77,6 +77,12 @@ def _seen(p: Point, least: float = 0.5) -> bool:
     return p[2] >= least and -0.02 <= p[1] <= 0.99
 
 
+def knees_seen(p: dict[str, Point]) -> bool:
+    """False when both knees are out of the picture. The tracker then still gives them a place, at or under the bottom
+    edge and half sure, which makes someone standing close to a laptop look like they are deep in a squat."""
+    return any(v >= 0.6 and y < 0.99 or v >= 0.4 and y < 0.93 for _, y, v in (p["left_knee"], p["right_knee"]))
+
+
 def _tilt(low: Point, high: Point) -> float:
     """Degrees between vertical and the line from low to high."""
     return math.degrees(math.atan2(abs(high[0] - low[0]), low[1] - high[1]))
@@ -124,7 +130,7 @@ class LiveCoach:
         limit = LOST_STANDING if self._phase == "standing" else LOST_AFTER
         if self._last is not None and t - self._last > limit:
             self._phase, self._frames = "finding", []
-        if not points or not self._usable(points):
+        if not points or not self._usable(points) or (self._phase in ("finding", "standing") and not knees_seen(points)):
             return self._state()
         self._last = t
 

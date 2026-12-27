@@ -9,7 +9,7 @@ import math
 from collections import deque
 from statistics import median
 
-from .engine import Point, _mid
+from .engine import Point, _mid, knees_seen
 
 UPRIGHT = 35           # degrees from vertical; a person seen like this for a moment was on their feet
 FLAT = 62              # degrees; a back this far over isn't lifting. Good squats filmed: up to 55
@@ -19,6 +19,8 @@ FALLEN = 2.5           # seconds on the floor after a sudden drop before asking
 STILL = 7.0            # seconds on the floor without moving before asking, however they got there
 MOVES = 0.10           # back lengths of movement in a second that count as moving
 PINNED = 6.0           # seconds stuck at the bottom, still holding the weight
+LOWERED = 0.4          # back lengths the shoulders must be below standing for someone to be under a weight
+DROP = 1.2             # back lengths in a second. A quick squat with no weight was filmed at 1.05
 HELD = 0.45            # back lengths between hands and shoulders for someone holding a bar on their back
 CHEST = 0.42           # arm lengths; hands this close to the chest on the bench
 LEAP = 2.5             # back lengths between two frames; no body moves that fast
@@ -106,7 +108,7 @@ class Watch:
 
         fell = shoulder[1] - median(self._tops)
         earlier = self._seen[0]
-        if (shoulder[1] - earlier[2]) / back > 0.9:   # faster than anyone lowers a weight
+        if (shoulder[1] - earlier[2]) / back > DROP:
             self._dropping = t
         if tilt > FLAT and fell > 0.5 * back or fell > LOW * back:
             if self._floor is None:
@@ -125,7 +127,8 @@ class Watch:
         # Low, hands still up at the bar: under the weight. Someone resting on a bench has their hands down.
         hands = [p[f"{s}_wrist"] for s in ("left", "right") if p[f"{s}_wrist"][2] >= 0.4]
         holding = hands and max(abs(h[1] - shoulder[1]) for h in hands) < HELD * back
-        if self.exercise == "squat" and self._floor is None and holding and knee[1] - hip[1] < 0.35 * back:
+        low = fell > LOWERED * back and knees_seen(p) and knee[1] - hip[1] < 0.35 * back
+        if self.exercise == "squat" and self._floor is None and holding and low:
             self._stuck = t if self._stuck is None else self._stuck
             if t - self._stuck >= PINNED:
                 return "stuck"
