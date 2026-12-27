@@ -20,7 +20,7 @@ PRODUCTS = {
     "Document AI": "reads a training plan or diet chart",
     "Voice Agents": "runs the weekly check-in",
 }
-PATHS = {"/v2/chat/completions": "Sarvam 105B", "/v2/systemone": "Prism", "/speech-to-text": "Saaras", "/text-to-speech": "Bulbul",
+PATHS = {"/v2/chat/completions": "Sarvam 105B", "/v1/chat/completions": "Sarvam 105B", "/v2/systemone": "Prism", "/speech-to-text": "Saaras", "/text-to-speech": "Bulbul",
          "/translate": "Mayura", "/v2/dictate": "Dictate"}
 
 

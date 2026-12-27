@@ -65,7 +65,7 @@ def test_prism_decides_what_is_off_topic(sarvam):
     sarvam.say |= {"/v2/systemone": odds(0, 0, .05), "/v2/chat/completions": chat("Paris.")}
     assert ask("capital of France")["key"] == "off_topic"
     # The chat model refuses a normal question, as it really did: it is asked again without that rule.
-    sarvam.say |= {"/v2/systemone": odds(0, 0, .97), "/v2/chat/completions": chat("OFF_TOPIC", "Have dal and rice.")}
+    sarvam.say |= {"/v2/systemone": odds(0, 0, .97), "/v2/chat/completions": chat("OFF_TOPIC"), "/v1/chat/completions": chat("Have dal and rice.")}
     assert ask("what should I eat after a workout")["reply"] == "Have dal and rice."
     sarvam.say |= {"/v2/systemone": 400, "/v2/chat/completions": chat("OFF_TOPIC")}
     assert ask("capital of France")["key"] == "off_topic"
@@ -178,14 +178,14 @@ def plain(text):
 
 @pytest.mark.parametrize("first", [{"choices": [{"finish_reason": "length", "message": {"content": '{"level": "none", "reply": "'}}]}, *chat("")])
 def test_an_unfinished_or_empty_answer_gets_a_plain_second_try(sarvam, first):
-    sarvam.say |= {"/v2/systemone": odds(0, 0, .97), "/v2/chat/completions": [first, plain("Have dal and curd. Then sle")]}
+    sarvam.say |= {"/v2/systemone": odds(0, 0, .97), "/v2/chat/completions": first, "/v1/chat/completions": plain("Have dal and curd. Then sle")}
     r = TestClient(server.app).post("/api/talk", json={"text": "How much protein should I eat?"}).json()
     assert r["reply"] == "Have dal and curd."
-    one, two = [json.loads(a.content) for a in sarvam.asked if a.url.path == "/v2/chat/completions"]
-    assert one["response_format"] and "response_format" not in two and two["max_tokens"] > one["max_tokens"]
+    one, two = [json.loads(a.content) for a in sarvam.asked if a.url.path.endswith("/chat/completions")]
+    assert one["response_format"] and "response_format" not in two and two["model"] == "sarvam-105b-conversations"
 
 
 def test_the_plain_second_try_is_checked_like_the_first(sarvam):
-    sarvam.say |= {"/v2/systemone": odds(0, 0, .97), "/v2/chat/completions": [chat("")[0], plain("Eat only 800 calories a day.")]}
+    sarvam.say |= {"/v2/systemone": odds(0, 0, .97), "/v2/chat/completions": chat("")[0], "/v1/chat/completions": plain("Eat only 800 calories a day.")}
     r = TestClient(server.app).post("/api/talk", json={"text": "How do I lose fat?"}).json()
     assert r["key"] == "crash_diet"

@@ -103,7 +103,8 @@ class Voice:
 
     async def think(self, request: dict) -> dict:
         """An answer from Sarvam 105B."""
-        return await self._post("/v2/chat/completions", json=request)
+        # the conversational model is only on v1
+        return await self._post(f"/v{1 if request.get('model') == 'sarvam-105b-conversations' else 2}/chat/completions", json=request)
 
     async def _post(self, path: str, **kw) -> dict:
         return await self._call("POST", path, **kw)
