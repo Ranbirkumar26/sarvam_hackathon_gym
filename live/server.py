@@ -292,10 +292,13 @@ async def waiting_line(language: str, text: str) -> str:
 
 
 def ending(body: dict) -> str:
-    """Why the model stopped: "length" means that it ran out of tokens."""
+    """Why the model stopped, and the shape of what it wrote, never the words. "length" means that it ran out of tokens."""
     try:
-        return str(body["choices"][0]["finish_reason"])[:20]
-    except (KeyError, IndexError, TypeError):
+        text = str(body["choices"][0]["message"].get("content") or "")
+        thought = len(str(body["choices"][0]["message"].get("reasoning_content") or ""))
+        return (f"{str(body['choices'][0].get('finish_reason'))[:20]}, {len(text)} characters, {len(text.split())} words, "
+                f"{len(set(text.split()))} different, {thought} thinking")
+    except (KeyError, IndexError, TypeError, AttributeError):
         return "?"
 
 
