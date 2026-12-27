@@ -172,10 +172,20 @@ def test_a_made_up_plan_cannot_break_or_flood_the_chat(plan):
     assert len(talk.facts(talk.Turn.read({"text": "hi", "plan": plan}))) < 4000
 
 
-def test_when_thinking_uses_up_every_token_the_second_try_does_not_think(sarvam):
-    empty = {"choices": [{"finish_reason": "length", "message": {"content": None}}]}
-    sarvam.say |= {"/v2/systemone": odds(0, 0, .97), "/v2/chat/completions": [empty, *chat("Have dal and curd.")]}
+def plain(text):
+    return {"choices": [{"finish_reason": "stop", "message": {"content": text}}]}
+
+
+@pytest.mark.parametrize("first", [{"choices": [{"finish_reason": "length", "message": {"content": '{"level": "none", "reply": "'}}]}, *chat("")])
+def test_an_unfinished_or_empty_answer_gets_a_plain_second_try(sarvam, first):
+    sarvam.say |= {"/v2/systemone": odds(0, 0, .97), "/v2/chat/completions": [first, plain("Have dal and curd. Then sle")]}
     r = TestClient(server.app).post("/api/talk", json={"text": "How much protein should I eat?"}).json()
     assert r["reply"] == "Have dal and curd."
-    first, second = [json.loads(a.content) for a in sarvam.asked if a.url.path == "/v2/chat/completions"]
-    assert first["reasoning_effort"] == "low" and second["reasoning_effort"] is None
+    one, two = [json.loads(a.content) for a in sarvam.asked if a.url.path == "/v2/chat/completions"]
+    assert one["response_format"] and "response_format" not in two and two["reasoning_effort"] is None
+
+
+def test_the_plain_second_try_is_checked_like_the_first(sarvam):
+    sarvam.say |= {"/v2/systemone": odds(0, 0, .97), "/v2/chat/completions": [chat("")[0], plain("Eat only 800 calories a day.")]}
+    r = TestClient(server.app).post("/api/talk", json={"text": "How do I lose fat?"}).json()
+    assert r["key"] == "crash_diet"

@@ -164,13 +164,32 @@ def refused(answer: object) -> bool:
     return isinstance(answer, dict) and bool(re.search(r"OFF.?TOPIC", str(answer.get("reply")), re.I))
 
 
-def request(turn: Turn, language: str, limit: bool = True) -> dict:
-    """Without `limit` it is a second try: no topic rule, and no thinking, which can use up every token and leave no answer."""
+def request(turn: Turn, language: str, again: bool = False) -> dict:
+    """The second try is plain text, with no thinking and no topic rule. On some questions the first one never finishes its JSON."""
     name = {"en-IN": "simple Indian English", "hi-IN": "everyday spoken Hindi in Devanagari script, with common English gym words"}[language]
-    return {"model": "sarvam-105b", "reasoning_effort": "low" if limit else None, "max_tokens": 1200 if limit else 500, "temperature": 0.2,
-            "response_format": {"type": "json_schema", "json_schema": {"name": "coach", "strict": True, "schema": SCHEMA}},
-            "messages": [{"role": "system", "content": SYSTEM.format(language=name, limit=LIMIT if limit else "", seen=SEEN[turn.last is not None]) + "\nFacts: " + facts(turn)},
+    system = SYSTEM.format(language=name, limit="" if again else LIMIT, seen=SEEN[turn.last is not None]) + "\nFacts: " + facts(turn)
+    how = {"reasoning_effort": None, "max_tokens": 300} if again else {"reasoning_effort": "low", "max_tokens": 1200, "response_format": {
+        "type": "json_schema", "json_schema": {"name": "coach", "strict": True, "schema": SCHEMA}}}
+    return {"model": "sarvam-105b", "temperature": 0.2, **how,
+            "messages": [{"role": "system", "content": system + ("\nWrite only the words you say out loud. No level and no JSON." if again else "")},
                          *_alternating(turn.history), {"role": "user", "content": turn.text}]}
+
+
+def plain_answer(body: dict) -> object:
+    """The second try's words, up to the last finished sentence. The level comes from Prism and the rules, which have both read the question."""
+    found = answer_in(body)
+    if isinstance(found, dict):
+        return found
+    try:
+        text = str(body["choices"][0]["message"]["content"] or "").strip()
+    except (KeyError, IndexError, TypeError):
+        return None
+    whole = re.match(r".*[.!?।]", text, re.S)
+    return {"level": "none", "reply": whole.group(0)} if whole and text[0] not in "{[" else None
+
+
+def usable(answer: object) -> bool:
+    return isinstance(answer, dict) and isinstance(answer.get("reply"), str) and bool(answer["reply"].strip()) and not refused(answer)
 
 
 def _alternating(history: list[dict]) -> list[dict]:

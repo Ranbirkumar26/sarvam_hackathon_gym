@@ -319,10 +319,10 @@ async def answer_to(turn: talk.Turn, request: Request):
                 raise body
             else:
                 said = talk.answer_in(body)
-                if gym and (said is None or talk.refused(said)):
+                if gym and not talk.usable(said):
                     log("second_try", why=ending(body))
-                    body = await voice.think(talk.request(turn, language, limit=False))
-                    said = talk.answer_in(body)
+                    body = await voice.think(talk.request(turn, language, again=True))
+                    said = talk.plain_answer(body)
                 honest = talk.without_guesses(said, turn.last is not None)
                 answer = talk.check(honest, language, safety.level(turn.text))
                 if answer["key"] == "trouble" and honest != said:     # it was all about a set that never happened
