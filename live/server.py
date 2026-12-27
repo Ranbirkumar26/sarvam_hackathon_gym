@@ -44,12 +44,14 @@ async def starting(_: FastAPI):
     async def translate() -> None:
         alerts.local = await notes.alerts_in(voice, alerts.language, alerts.who)
         log("alerts_translated", language=alerts.language, lines=len(alerts.local), of=len(REASONS))
+    log("started", version=os.environ.get("RENDER_GIT_COMMIT", "")[:7], shared=store.shared)
     tasks = [asyncio.create_task(translate())] if alerts.language and alerts.ways else []
     if not training.file.exists() and (kept := await store.get("week")):      # a redeploy empties the disk
         training.restore(kept)
     if url := awake.address():
         tasks.append(asyncio.create_task(awake.stay_awake(url)))
     yield
+    log("stopped")
     for task in tasks:
         task.cancel()
 
@@ -179,6 +181,7 @@ async def live(ws: WebSocket, exercise: str = "squat", target: int = 8, level: s
     if not known or not ours(ws.headers):
         await ws.close(1008)
         return
+    log("set", exercise=exercise, level=level)
     async with seat(ws) as free:
         await (coaching(ws, exercise, target, level, adjust, before) if free else ws.close(1013))
 

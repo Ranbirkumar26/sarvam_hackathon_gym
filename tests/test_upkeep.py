@@ -283,3 +283,35 @@ def test_nothing_private_can_be_fetched(client, monkeypatch, path):
 def test_odd_bodies_never_crash_it(client, body):
     for path in ("/api/talk", "/api/alert", "/api/my-week", "/api/week", "/api/level", "/api/hear", "/api/log", "/api/read-plan"):
         assert client.post(path, content=body).status_code < 504 and client.post(path, content=body).status_code != 500
+
+
+def test_the_running_server_never_logs_an_address_or_someones_sets(tmp_path):
+    """Starts it the way Render does, because the web server writes lines of its own."""
+    import re
+    import sys
+
+    import websockets.sync.client as sockets
+    command = re.search(r"startCommand: uvicorn (.+)", (server.ROOT / "render.yaml").read_text()).group(1)
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    out = tmp_path / "log"
+    args = command.replace("$PORT", str(port)).replace("0.0.0.0", "127.0.0.1").split()
+    with out.open("w") as f:
+        app = subprocess.Popen([sys.executable, "-m", "uvicorn", *args], cwd=server.ROOT, stdout=f, stderr=f,
+                               env={**os.environ, "SARVAM_API_KEY": "", "REDIS_URL": "", "KEEP_AWAKE": "0", "PYTHONUNBUFFERED": "1"})
+    try:
+        for _ in range(100):
+            try:
+                httpx.get(f"http://127.0.0.1:{port}/health")
+                break
+            except httpx.TransportError:
+                time.sleep(.1)
+        with sockets.connect(f"ws://127.0.0.1:{port}/live?exercise=squat&past=5,8,7.5,2,6") as ws:
+            assert "opening" in ws.recv()
+    finally:
+        app.terminate()
+        app.wait(20)
+    lines = out.read_text().splitlines()
+    assert [json.loads(line)["event"] for line in lines] == ["started", "set", "stopped"]
+    assert "127.0.0.1" not in out.read_text() and "7.5" not in out.read_text()

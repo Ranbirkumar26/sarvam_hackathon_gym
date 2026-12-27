@@ -1,4 +1,6 @@
-"""Keeps a free Render service awake: Render stops one that gets no visits for 15 minutes, and waking takes a minute."""
+"""Keeps a free Render service awake: Render stops one that gets no visits for 15 minutes, and waking takes a minute.
+
+It can't bring the app back once Render has stopped it. That takes a visit from outside: see README."""
 from __future__ import annotations
 
 import asyncio

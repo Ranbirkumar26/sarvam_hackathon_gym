@@ -11,7 +11,7 @@ services:
     branch: main
     autoDeployTrigger: checksPass
     buildCommand: pip install -r requirements-live.txt
-    startCommand: uvicorn live.server:app --host 0.0.0.0 --port $PORT --no-access-log --ws-max-size 8192 --timeout-graceful-shutdown 20
+    startCommand: uvicorn live.server:app --host 0.0.0.0 --port $PORT --no-access-log --log-level warning --ws-max-size 8192 --timeout-graceful-shutdown 20
     healthCheckPath: /health
     buildFilter:
       paths: ["live/**", "web/**", "requirements-live.txt", "render.yaml"]

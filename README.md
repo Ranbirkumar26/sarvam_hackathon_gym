@@ -58,7 +58,7 @@ Open http://localhost:8001. The first run creates `.env`; put your Sarvam API ke
 
 ## Put it online
 
-Open [this link](https://render.com/deploy?repo=https://github.com/Ranbirkumar26/sarvam_hackathon_gym), sign in to Render and paste your Sarvam key when it asks. `render.yaml` holds the rest. Every push to `main` runs the tests on GitHub, and Render redeploys only if they pass. The old version keeps running until the new one answers. `/status.html` shows live numbers for every Sarvam product: calls, failures, usual time and p95. Render's free plan sleeps after 15 quiet minutes, and the next visitor waits about a minute. Visits from inside the app don't count, so something outside has to call `/health` every 5 minutes: a free monitor like UptimeRobot, with `.github/workflows/awake.yml` as a backup.
+Open [this link](https://render.com/deploy?repo=https://github.com/Ranbirkumar26/sarvam_hackathon_gym), sign in to Render and paste your Sarvam key when it asks. `render.yaml` holds the rest. Every push to `main` runs the tests on GitHub, and Render redeploys only if they pass. The old version keeps running until the new one answers. `/status.html` shows live numbers for every Sarvam product: calls, failures, usual time and p95. Render's free plan sleeps after 15 quiet minutes, and the next visitor waits about a minute. The app visits its own address every 10 minutes to prevent that. It can't wake itself once Render has stopped it, so also point a free monitor like UptimeRobot at `/health` every 5 minutes. `.github/workflows/awake.yml` is a backup, but GitHub often runs it late or not at all.
 
 ## What it checks
 
