@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
-from live import notes, safety, server, week  # noqa: E402
+from live import alert, notes, safety, server, week  # noqa: E402
 from live.checkin import CheckIn  # noqa: E402
 from test_notes import chat, odds, sarvam  # noqa: E402, F401
 
@@ -65,7 +65,7 @@ def test_the_report_needs_the_pin_to_write_and_the_token_to_read(owner):
 
 
 def test_the_report_key_cannot_be_guessed_forever(owner):
-    for i in range(week.TRIES_PER_HOUR):
+    for i in range(alert.TRIES_PER_HOUR):
         owner.get("/api/week", headers={"Authorization": f"Bearer {i}"})
     assert owner.get("/api/week", headers={"Authorization": "Bearer " + "t" * 32}).status_code == 401
 

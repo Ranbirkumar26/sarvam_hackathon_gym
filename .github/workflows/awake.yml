@@ -1,0 +1,18 @@
+# Render stops a free app after 15 minutes without a visit from outside, and the next visitor then waits a minute.
+# This visits it and wakes it if it was stopped. GitHub often runs these late, so an uptime monitor does it better.
+# It never fails: a red check here would hold back the very deploy that fixes a broken site.
+name: keep awake
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+permissions: {}
+concurrency: keep-awake
+jobs:
+  visit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          curl -fsS --retry 8 --retry-delay 10 --retry-all-errors --max-time 60 -o /dev/null -w '%{http_code} in %{time_total}s\n' https://agla-rep.onrender.com/health \
+            || echo "::warning::The live site didn't answer"

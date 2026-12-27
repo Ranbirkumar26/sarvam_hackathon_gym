@@ -237,3 +237,49 @@ def test_safe_headers_everywhere(client):
     assert "'unsafe-inline'" not in client.get("/").headers["content-security-policy"].split("style-src")[0]
     assert "max-age=2592000" in client.get("/vendor/pose/pose.js").headers["cache-control"]
     assert client.get("/app.js").headers["cache-control"] == "no-cache"
+
+
+def test_a_stranger_guessing_pins_cannot_silence_the_owners_alarm(client, monkeypatch):
+    linked(monkeypatch, lambda _: httpx.Response(200))
+    monkeypatch.setenv("TRUST_PROXY", "cf-connecting-ip")
+
+    def alert(pin, address):
+        return client.post("/api/alert", json={"reason": "asked", "pin": pin}, headers={"CF-Connecting-IP": address}).json()
+    for i in range(30):
+        assert not alert(f"guess-{i}", "203.0.113.9")["sent"]
+    assert not alert("secret-pin", "203.0.113.9")["sent"]          # the guesser is locked out, even with a lucky guess
+    assert alert("secret-pin", "198.51.100.7")["sent"] == ["Telegram"]
+
+
+def test_a_stranger_cannot_lock_the_owner_out_of_the_weekly_report(monkeypatch, tmp_path):
+    monkeypatch.setenv("ALERT_PIN", "secret-pin")
+    monkeypatch.setenv("REPORT_TOKEN", "a-long-report-token")
+    kept = server.week.Log(tmp_path)
+    for i in range(30):
+        assert kept.read(f"guess-{i}", "stranger") is None
+    assert kept.read("a-long-report-token", "stranger") is None and kept.read("a-long-report-token", "owner")
+
+
+def test_one_ipv6_home_counts_as_one_visitor(monkeypatch):
+    monkeypatch.setenv("TRUST_PROXY", "cf-connecting-ip")
+    who = lambda a: server.visitor(type("R", (), {"headers": {"cf-connecting-ip": a}, "client": None}))  # noqa: E731
+    assert who("2001:db8:1:2::1") == who("2001:db8:1:2:ffff::9") != who("2001:db8:1:3::1")
+    assert who("203.0.113.9") == "203.0.113.9" and who("not an address") == "not an address"
+
+
+HOSTILE = ["/../.env", "/%2e%2e/.env", "/..%2f..%2f.env", "/%2e%2e%2f%2e%2e%2f.env", "/.env", "/.git/config", "/live/server.py", "/data/week.json",
+           "/voice/en-IN/..%2f..%2f.env.wav", "/safety/../../x.wav", "/safety/xx/alarm.wav?voice=%00", "/said/%00.wav", "/api/plan?past=" + "9" * 5000]
+
+
+@pytest.mark.parametrize("path", HOSTILE)
+def test_nothing_private_can_be_fetched(client, monkeypatch, path):
+    monkeypatch.setenv("SARVAM_API_KEY", "never-show-this")
+    r = client.get(path)
+    assert r.status_code in (400, 404, 503) and "never-show" not in r.text and "SARVAM" not in r.text.replace("Add SARVAM_API_KEY to .env", "")
+
+
+@pytest.mark.parametrize("body", [b"", b"null", b"[]", b"{", b"\xff\xfe", b"[" * 15000, b'{"text": 1e999}', b'{"text": {"$ne": 1}}',
+                                  b'{"reason": ["stuck"], "pin": {}}', b'{"sets": [[[]]], "pin": "x"}', b"A" * 70000])
+def test_odd_bodies_never_crash_it(client, body):
+    for path in ("/api/talk", "/api/alert", "/api/my-week", "/api/week", "/api/level", "/api/hear", "/api/log", "/api/read-plan"):
+        assert client.post(path, content=body).status_code < 504 and client.post(path, content=body).status_code != 500

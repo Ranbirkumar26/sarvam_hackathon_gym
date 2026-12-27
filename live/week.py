@@ -5,19 +5,17 @@ and Cowork reads the report with its own token, so a public link shows nobody's 
 """
 from __future__ import annotations
 
-import hmac
 import json
 import math
 import os
 import time
-from collections import deque
 from pathlib import Path
 
+from .alert import Guesses
 from .cues import EXERCISES
 
 WEEK = 7 * 86400
 MOST = 200
-TRIES_PER_HOUR = 10
 
 
 def tidy(sets: object, now: float) -> list[dict]:
@@ -90,24 +88,14 @@ class Log:
     def __init__(self, folder: Path, clock=time.time) -> None:
         self.file, self.clock = folder / "week.json", clock
         self.pin, self.token = os.environ.get("ALERT_PIN", ""), os.environ.get("REPORT_TOKEN", "")
-        self.wrong: deque[float] = deque()
+        self.guesses = Guesses(clock)
 
     @property
     def on(self) -> bool:
         return len(self.pin) >= 6 and len(self.token) >= 16
 
-    def _matches(self, given: str, real: str) -> bool:
-        while self.wrong and self.clock() - self.wrong[0] > 3600:
-            self.wrong.popleft()
-        if not self.on or not given or len(self.wrong) >= TRIES_PER_HOUR:
-            return False
-        if hmac.compare_digest(given.encode(), real.encode()):
-            return True
-        self.wrong.append(self.clock())
-        return False
-
-    def keep(self, pin: str, sets: object) -> bool:
-        if not self._matches(pin, self.pin):
+    def keep(self, pin: str, sets: object, asker: str = "") -> bool:
+        if not self.on or not self.guesses.right(pin, self.pin, asker):
             return False
         self.file.parent.mkdir(parents=True, exist_ok=True)
         fresh = self.file.with_suffix(".new")
@@ -119,9 +107,9 @@ class Log:
         self.file.parent.mkdir(parents=True, exist_ok=True)
         self.file.write_bytes(kept)
 
-    def read(self, token: str) -> dict | None:
+    def read(self, token: str, asker: str = "") -> dict | None:
         """None when the token is wrong."""
-        if not self._matches(token, self.token):
+        if not self.on or not self.guesses.right(token, self.token, asker):
             return None
         try:
             sets = json.loads(self.file.read_text(encoding="utf-8"))

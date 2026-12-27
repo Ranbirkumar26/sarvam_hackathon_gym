@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import ipaddress
 import json
 import math
 import os
@@ -94,7 +95,13 @@ def visitor(request: Request | WebSocket) -> str:
     on Render. 1 means x-forwarded-for, where the last address is the one the proxy itself saw."""
     header = os.environ.get("TRUST_PROXY", "")
     seen = request.headers.get("x-forwarded-for" if header == "1" else header, "") if header else ""
-    return seen.split(",")[-1].strip() or (request.client.host if request.client else "?")
+    address = seen.split(",")[-1].strip() or (request.client.host if request.client else "?")
+    try:
+        found = ipaddress.ip_address(address)
+    except ValueError:
+        return address
+    # One home gets a whole /64 of IPv6 addresses, so counting single ones would let it dodge every limit.
+    return str(ipaddress.ip_network((found, 64), strict=False)) if found.version == 6 else address
 
 
 def refuse(status: int, text: str) -> JSONResponse:
@@ -422,7 +429,7 @@ async def keep_week(request: Request):
     if not ours(request.headers) or not body or not isinstance(body.get("pin"), str) or len(body["pin"]) > 100:
         return refuse(422, "That isn't a training log.")
     try:
-        if not training.keep(body["pin"], body.get("sets")):
+        if not training.keep(body["pin"], body.get("sets"), visitor(request)):
             return refuse(403, "This device isn't linked.")
         await store.put("week", training.file.read_bytes(), 60 * 86400)
         return {"kept": True}
@@ -434,7 +441,7 @@ async def keep_week(request: Request):
 def weekly_report(request: Request):
     """For the Cowork agent that emails the report. Needs REPORT_TOKEN."""
     given = request.headers.get("authorization", "").removeprefix("Bearer ").strip() or request.headers.get("x-api-key", "")
-    facts = training.read(given[:200])
+    facts = training.read(given[:200], visitor(request))
     return facts or refuse(401, "A report key is needed.")
 
 
@@ -471,7 +478,7 @@ def dubbed() -> list[str]:
 async def raise_alarm(request: Request):
     """Tells the opted-in contact. Without this device's PIN it only shows what would be sent."""
     body = await read_json(request)
-    if not ours(request.headers) or not body or body.get("reason") not in REASONS:
+    if not ours(request.headers) or not body or not isinstance(body.get("reason"), str) or body["reason"] not in REASONS:
         return refuse(422, "That isn't an alert.")
     pin, place = body.get("pin") or "", body.get("place") or ""
     if not isinstance(pin, str) or not isinstance(place, str) or len(pin) > 100 or len(place) > 200:
@@ -479,13 +486,13 @@ async def raise_alarm(request: Request):
     # A page that lost the connection asks again with the same key. It gets the first answer, not a second message.
     given = request.headers.get("idempotency-key", "")
     if not 8 <= len(given) <= 100:
-        return await alerts.send(body["reason"], pin, place)
+        return await alerts.send(body["reason"], pin, place, visitor(request))
     key = hashlib.sha256(json.dumps([given, body["reason"], pin, place]).encode()).hexdigest()
     task = sending.get(key)
     if not task:
         while len(sending) >= 200:
             sending.pop(next(iter(sending)))
-        task = sending[key] = asyncio.create_task(alerts.send(body["reason"], pin, place))
+        task = sending[key] = asyncio.create_task(alerts.send(body["reason"], pin, place, visitor(request)))
     result = await asyncio.shield(task)        # it goes out even if the page has gone
     if not result["sent"] and sending.get(key) is task:
         del sending[key]                       # nothing went out, so asking again must really try again

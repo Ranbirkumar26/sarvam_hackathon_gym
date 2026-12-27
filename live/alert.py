@@ -44,6 +44,29 @@ def tidy_place(text: str) -> str:
     return re.sub(r"\s+", " ", re.sub(r"[^\w\s,.'()#/-]|https?|www\.", " ", str(text)))[:80].strip()
 
 
+class Guesses:
+    """Wrong PINs, counted for each address by itself. One count for everyone would let a stranger lock the owner out."""
+
+    def __init__(self, clock) -> None:
+        self.clock = clock
+        self.wrong: dict[str, deque[float]] = {}
+
+    def right(self, given: str, real: str, asker: str) -> bool:
+        tries = self.wrong.get(asker, deque())
+        while tries and self.clock() - tries[0] > 3600:
+            tries.popleft()
+        if not given or len(tries) >= TRIES_PER_HOUR:
+            return False
+        if hmac.compare_digest(given.encode(), real.encode()):
+            return True
+        self.wrong.pop(asker, None)
+        self.wrong[asker] = tries           # the newest goes last, so the oldest is the first to be forgotten
+        tries.append(self.clock())
+        while len(self.wrong) > 5000:
+            self.wrong.pop(next(iter(self.wrong)))
+        return False
+
+
 class Alerts:
     def __init__(self, transport: httpx.AsyncBaseTransport | None = None, clock=time.monotonic) -> None:
         get = os.environ.get
@@ -57,7 +80,7 @@ class Alerts:
         self.language = get("ALERT_LANGUAGE", "")
         self.local: dict[str, str] = {}     # the messages in the contact's language, by Mayura
         self.sent: deque[float] = deque()
-        self.wrong: deque[float] = deque()
+        self.guesses = Guesses(clock)
 
     @property
     def ways(self) -> list[str]:
@@ -72,18 +95,10 @@ class Alerts:
             when.popleft()
         return len(when)
 
-    def allowed(self, pin: str) -> bool:
-        if not self.ways or not pin or self._recent(self.wrong) >= TRIES_PER_HOUR:
-            return False
-        if hmac.compare_digest(pin.encode(), self.pin.encode()):
-            return True
-        self.wrong.append(self.clock())
-        return False
-
-    async def send(self, reason: str, pin: str = "", place: str = "") -> dict:
+    async def send(self, reason: str, pin: str = "", place: str = "", asker: str = "") -> dict:
         """Uses every channel at once: in an emergency there is no time to find out that one failed."""
         text = message(reason, self.who, tidy_place(place))
-        if not self.allowed(pin):
+        if not self.ways or not self.guesses.right(pin, self.pin, asker):
             return {"sent": [], "failed": [], "preview": message(reason, self.who if not self.ways else "Your friend"),
                     "why": "not set up" if not self.ways else "this device isn't linked"}
         if self._recent(self.sent) >= PER_HOUR + (reason == "safe") * 2:   # leave room to say it's over

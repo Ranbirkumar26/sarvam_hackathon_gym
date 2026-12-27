@@ -23,6 +23,8 @@ async def stay_awake(url: str, every: float = EVERY, transport: httpx.AsyncBaseT
         while True:
             await asyncio.sleep(every)
             try:
-                await web.get(url)
+                r = await web.get(url)
+                if not r.is_success:
+                    log("keep_awake_failed", status=r.status_code)
             except httpx.HTTPError as error:
                 log("keep_awake_failed", error=type(error).__name__)
