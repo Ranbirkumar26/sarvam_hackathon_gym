@@ -291,6 +291,14 @@ async def waiting_line(language: str, text: str) -> str:
     return f"said/{ticket}.wav"
 
 
+def ending(body: dict) -> str:
+    """Why the model stopped: "length" means that it ran out of tokens."""
+    try:
+        return str(body["choices"][0]["finish_reason"])[:20]
+    except (KeyError, IndexError, TypeError):
+        return "?"
+
+
 async def answer_to(turn: talk.Turn, request: Request):
     language = turn.language or safety.speech_language(turn.text)
     answer = talk.first(turn.text, language)      # the rules answer first, and need no key and no limit
@@ -312,13 +320,15 @@ async def answer_to(turn: talk.Turn, request: Request):
             else:
                 said = talk.answer_in(body)
                 if gym and (said is None or talk.refused(said)):
-                    said = talk.answer_in(await voice.think(talk.request(turn, language, limit=False)))
+                    log("second_try", why=ending(body))
+                    body = await voice.think(talk.request(turn, language, limit=False))
+                    said = talk.answer_in(body)
                 honest = talk.without_guesses(said, turn.last is not None)
                 answer = talk.check(honest, language, safety.level(turn.text))
                 if answer["key"] == "trouble" and honest != said:     # it was all about a set that never happened
                     answer = talk.fixed("no_set", language)
                 if answer["key"] == "trouble":
-                    log("no_usable_answer", language=language)       # never the words: they are about one person
+                    log("no_usable_answer", language=language, why=ending(body))       # never the words: they are about one person
         except VoiceError as e:
             return refuse(502, str(e))
     if answer["key"]:

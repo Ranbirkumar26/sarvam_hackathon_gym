@@ -39,6 +39,8 @@ services:
         sync: false
       - key: SARVAM_AGENT_APP
         sync: false
+      - key: SARVAM_AGENT_KEY      # from Voice Agents > Settings > API Key. The ordinary Sarvam key doesn't work there
+        sync: false
       - key: ALERT_PIN
         sync: false
       - key: ALERT_NAME

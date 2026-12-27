@@ -165,8 +165,9 @@ def refused(answer: object) -> bool:
 
 
 def request(turn: Turn, language: str, limit: bool = True) -> dict:
+    """Without `limit` it is a second try: no topic rule, and no thinking, which can use up every token and leave no answer."""
     name = {"en-IN": "simple Indian English", "hi-IN": "everyday spoken Hindi in Devanagari script, with common English gym words"}[language]
-    return {"model": "sarvam-105b", "reasoning_effort": "low", "max_tokens": 2500, "temperature": 0.2,
+    return {"model": "sarvam-105b", "reasoning_effort": "low" if limit else None, "max_tokens": 1200 if limit else 500, "temperature": 0.2,
             "response_format": {"type": "json_schema", "json_schema": {"name": "coach", "strict": True, "schema": SCHEMA}},
             "messages": [{"role": "system", "content": SYSTEM.format(language=name, limit=LIMIT if limit else "", seen=SEEN[turn.last is not None]) + "\nFacts: " + facts(turn)},
                          *_alternating(turn.history), {"role": "user", "content": turn.text}]}

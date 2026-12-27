@@ -170,3 +170,12 @@ def test_bad_files_and_other_sites_cost_nothing(sarvam):
 @pytest.mark.parametrize("plan", [[], "x", {"exercises": "x"}, {"exercises": [{"name": "a" * 9000, "sets": 1e999}]}, {"meals": [{"food": "x"}] * 900}])
 def test_a_made_up_plan_cannot_break_or_flood_the_chat(plan):
     assert len(talk.facts(talk.Turn.read({"text": "hi", "plan": plan}))) < 4000
+
+
+def test_when_thinking_uses_up_every_token_the_second_try_does_not_think(sarvam):
+    empty = {"choices": [{"finish_reason": "length", "message": {"content": None}}]}
+    sarvam.say |= {"/v2/systemone": odds(0, 0, .97), "/v2/chat/completions": [empty, *chat("Have dal and curd.")]}
+    r = TestClient(server.app).post("/api/talk", json={"text": "How much protein should I eat?"}).json()
+    assert r["reply"] == "Have dal and curd."
+    first, second = [json.loads(a.content) for a in sarvam.asked if a.url.path == "/v2/chat/completions"]
+    assert first["reasoning_effort"] == "low" and second["reasoning_effort"] is None

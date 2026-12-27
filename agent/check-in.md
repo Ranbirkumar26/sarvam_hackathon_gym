@@ -34,4 +34,4 @@ Rules:
 
 **Settings:** starting language Hindi, language switching on, allowed languages all, longest call 4 minutes.
 
-Commit a version, because the app can only reach a committed one. The three IDs are under **Deploy with code > Agents SDK**. Put them and a key in `.env` (`SARVAM_AGENT_ORG`, `SARVAM_AGENT_WORKSPACE`, `SARVAM_AGENT_APP`, and `SARVAM_AGENT_KEY` if it differs from `SARVAM_API_KEY`).
+Commit a version, because the app can only reach a committed one. The three IDs are under **Deploy with code > Agents SDK**. Put them and a key in `.env` (`SARVAM_AGENT_ORG`, `SARVAM_AGENT_WORKSPACE`, `SARVAM_AGENT_APP`, and `SARVAM_AGENT_KEY`, which comes from **Voice Agents > Settings > API Key**: the ordinary Sarvam key is refused with 401).
