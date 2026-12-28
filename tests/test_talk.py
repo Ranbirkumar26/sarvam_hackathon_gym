@@ -288,3 +288,13 @@ def test_effort_is_heard_in_every_language(text):
 @pytest.mark.parametrize("text, yes", [("hi, how are you?", True), ("thank you bhai", True), ("नमस्ते कोच", True), ("hi write python code", False), ("who won the match", False), ("thanks, now do my homework", False)])
 def test_small_talk_is_not_off_topic(text, yes):
     assert talk.social(text) is yes
+
+
+@pytest.mark.parametrize("text, yes", [("I'm exhausted. Can I rest today?", True), ("I am tired, should I skip my workout and rest?", True), ("I'm exhausted and dizzy", False),
+                                       ("tired and sweating a lot", False), ("I am tired and my arm feels numb", False), ("should I rest today", False)])
+def test_only_plain_tiredness_can_overrule_prism(text, yes):
+    assert talk.only_tired(text) is yes
+
+
+def test_a_question_handed_back_is_not_an_answer():
+    assert talk.echoed({"reply": "What should I eat after a workout"}, "what should I eat after a workout?") and not talk.echoed({"reply": "Eat dal."}, "What should I eat?")

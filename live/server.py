@@ -85,7 +85,7 @@ def allowance(name: str, hourly: int, daily: int) -> Limit:
     return Limit(int(get(f"MAX_{name}_PER_HOUR") or hourly), int(get(f"MAX_{name}_PER_DAY") or daily), name.lower())
 
 
-limit = allowance("TALKS", 60, 600)
+limit = allowance("TALKS", 200, 1500)
 calls = allowance("CALLS", 3, 20)              # voice check-ins
 new_lines = allowance("NEW_LINES", 500, 4000)  # coach lines that nobody has asked for yet. One set needs about 80
 MAX_SOCKETS, MAX_OPEN = 6, 200                 # open at once, from one visitor and in total
@@ -278,6 +278,7 @@ async def converse(request: Request):
 
 async def converse_in(theirs: str, turn: talk.Turn, request: Request):
     """Another Indian language. Mayura turns it into English first, so every safety rule and check reads it too."""
+    english = ""
     if talk.first(turn.text, "en-IN"):       # the rules know chest pain and "help" in every language. That needs no key, no limit and no translation
         answer = await answer_to(replace(turn, language="en-IN"), request)
     else:
@@ -290,6 +291,7 @@ async def converse_in(theirs: str, turn: talk.Turn, request: Request):
         answer = await answer_to(replace(turn, text=english[:talk.MAX_TEXT], language="en-IN"), request, counted=True)
     if isinstance(answer, JSONResponse):
         return answer
+    answer |= {"heard_as": english}         # their own words in English, so a bad translation can be spotted
     reply = await notes.translate(voice, answer["reply"], "en-IN", theirs) if voice.key else ""
     if answer["key"] not in ("", "off_topic", "no_set", "trouble"):      # a safety line stays word for word. The translation is added under it, and said after it
         return answer | ({"also": reply, "also_language": theirs, "also_sound": await waiting_line(theirs, reply)} if reply else {})
@@ -331,6 +333,8 @@ async def answer_to(turn: talk.Turn, request: Request, counted: bool = False):
             # Prism also decides what is off topic: it is far better at that than the chat model.
             (level, gym), body = await asyncio.gather(notes.prism(voice, turn.text), voice.think(talk.request(turn, language)), return_exceptions=True)
             gym = gym or talk.social(turn.text) or gym      # "thanks, bhai" is conversation, whatever Prism makes of it
+            if talk.only_tired(turn.text):       # Prism sometimes takes "I'm exhausted" for an emergency. The rules have already read it
+                level, gym = "none", True
             if level in ("red", "doctor"):
                 answer = talk.fixed(level, language, level)
             elif gym is False:
@@ -339,7 +343,7 @@ async def answer_to(turn: talk.Turn, request: Request, counted: bool = False):
                 raise body
             else:
                 said = talk.answer_in(body)
-                if gym and not talk.usable(said):
+                if gym and (not talk.usable(said) or talk.echoed(said, turn.text)):
                     log("second_try", why=ending(body))
                     body = await voice.think(talk.request(turn, language, again=True))
                     said = talk.plain_answer(body)
