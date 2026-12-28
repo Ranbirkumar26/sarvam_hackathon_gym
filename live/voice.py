@@ -12,7 +12,7 @@ from pathlib import Path
 
 import httpx
 
-from .cues import LINES
+from .cues import SPOKEN
 from .health import Resting, Watched, log, product
 from .safety import FIXED
 from .store import Store
@@ -57,7 +57,7 @@ class Voice:
     async def line(self, language: str, key: str, tone: str, voice: str = "", may_make=None) -> Path:
         """Only lines, tones and voices listed in this app can be asked for, so a visitor can't spend credits on their own text.
         `may_make` is asked before a line that has never been made, because that costs credits."""
-        text, (how, style, _) = LINES[key][language], TONES[tone]
+        text, (how, style, _) = SPOKEN[key][language], TONES[tone]
         return await self._keep(language, text, how, VOICES[language][voice or next(iter(VOICES[language]))][style], may_make)
 
     async def fixed(self, language: str, key: str, voice: str = "") -> Path:
@@ -102,7 +102,7 @@ class Voice:
         return {"text": str(body.get("transcript") or "").strip()[:400]}
 
     async def think(self, request: dict) -> dict:
-        """An answer from Sarvam 105B."""
+        """An answer from Sarvam 105B, or from an open model on Token Factory."""
         # the conversational model is only on v1
         return await self._post(f"/v{1 if request.get('model') == 'sarvam-105b-conversations' else 2}/chat/completions", json=request)
 
@@ -127,14 +127,14 @@ class Voice:
             if (r.status_code != 429 and r.status_code < 500) or attempt == 2 or time.monotonic() + 5 > end:
                 break
             await asyncio.sleep(attempt + 1)
-        log("sarvam_error", product=product(path), status=r.status_code)
+        log("sarvam_error", product=product(path, (kw.get("json") or {}).get("model", "")), status=r.status_code)
         raise VoiceError(MESSAGES.get(r.status_code, "Sarvam had a problem. Try again."))
 
     async def _once(self, method: str, path: str, timeout: float, **kw) -> httpx.Response:
         """One call, timed. A product that keeps failing isn't asked for a while, so people get an answer at once."""
         async with self.gate:
             try:
-                with Watched(product(path)) as watched:
+                with Watched(product(path, (kw.get("json") or {}).get("model", ""))) as watched:
                     r = await self.http.request(method, path, timeout=timeout, **kw)
                     watched.answered(r.status_code)
                     return r

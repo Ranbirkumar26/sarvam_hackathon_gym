@@ -9,6 +9,7 @@ from pathlib import Path
 from .effort import HIGH, LIMIT, Effort, zone
 from .engine import Rep
 from .memory import Past
+from .people import styled
 from .tones import strain
 
 EXERCISES = {"squat": "Squat", "press": "Shoulder press", "bench": "Bench press"}
@@ -19,6 +20,7 @@ _FILES = {code: json.loads((Path(__file__).parent / "languages" / f"{code}.json"
 LANGUAGES = {code: words["name"] for code, words in _FILES.items()}
 LINES = {key: {code: words["say"][key] for code, words in _FILES.items()} for key in _FILES["en-IN"]["say"]}
 WHY = {key: {code: words["why"][key] for code, words in _FILES.items()} for key in _FILES["en-IN"]["why"]}
+SPOKEN = LINES | styled(LINES)      # with the lines that a different coach says their own way
 
 # Most serious first. Only the first one found in a rep is spoken.
 ORDER = ("partial", "uneven", "arch", "knees", "hips", "lean", "lockout", "shallow", "fast")
@@ -67,7 +69,8 @@ class Cues:
     """
 
     def __init__(self, exercise: str = "squat", target: int = 8, level: str = "strict", adjust: float = 0.0,
-                 past: Past | None = None) -> None:
+                 past: Past | None = None, who: str = "coach") -> None:
+        self.who = who
         self.exercise, self.target, self.level = exercise, target, level
         self.effort = Effort(exercise, adjust)
         self.past = past
@@ -98,7 +101,7 @@ class Cues:
         cue = self._cue(clips, mood)
         for lang in LANGUAGES:  # numbers are easier to read as digits
             stop = LINES["count_1"][lang][-1]
-            cue["say"][lang] = " ".join(key[6:] + stop if key.startswith("count_") else LINES[key][lang] for key, _ in clips)
+            cue["say"][lang] = " ".join(key[6:] + stop if key.startswith("count_") else SPOKEN[self._own(key)][lang] for key, _ in clips)
         return cue
 
     # During the set
@@ -206,9 +209,12 @@ class Cues:
             silent = False
         return self._cue(clips, mood, why) | {"silent": silent, "done": self.done, "bad": self.bad}
 
+    def _own(self, key: str) -> str:
+        return f"{self.who}.{key}" if f"{self.who}.{key}" in SPOKEN else key
+
     def _cue(self, clips: list[Clip], mood: str, why: dict | None = None, issue: str | None = None,
              fixed: bool = False, rpe: float | None = None) -> dict:
         rpe = self.effort.rpe if rpe is None else rpe
-        return {"clips": [{"key": key, "tone": how, "strain": strain(how, rpe)} for key, how in clips],
-                "say": {lang: " ".join(LINES[key][lang] for key, _ in clips) for lang in LANGUAGES},
+        return {"clips": [{"key": self._own(key), "tone": how, "strain": strain(how, rpe)} for key, how in clips],
+                "say": {lang: " ".join(SPOKEN[self._own(key)][lang] for key, _ in clips) for lang in LANGUAGES},
                 "why": why, "mood": mood, "issue": issue, "fixed": fixed, "rpe": rpe, "zone": zone(rpe)}

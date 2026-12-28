@@ -1,7 +1,8 @@
-import { pickedVoice, preload, say, sayLine, silence, wake } from "./sound.js";
+import { pickedVoice, preload, say, sayLine, silence, speakAs, wake } from "./sound.js";
 import { Ears, understand } from "./ears.js";
 import { active, check, line, okay, outcome, prepare, ring, setUp, tell } from "./alarm.js";
 import { before, forget, remember, sets } from "./history.js";
+import * as tools from "./tools.js";
 
 const $ = id => document.getElementById(id);
 const video = $("video"), overlay = $("overlay"), pen = overlay.getContext("2d");
@@ -57,10 +58,13 @@ function call(say, why, mood = "", words = "en") {
   $("say").lang = $("why").lang = words;
 }
 
+const who = () => info.people[$("who").value];
+const own = key => who().own.includes(key) ? `${$("who").value}.${key}` : key;
+
 /* Every line this set can need is fetched before it starts, so speaking is instant. */
 async function loadVoice() {
   if (!info.voice) return "Using this browser's voice. Add a Sarvam key to .env for the real coach.";
-  const problem = await preload(info, lang, info.clips[lift][$("level").value],
+  const problem = await preload(info, lang, info.clips[lift][$("level").value].map(([key, tone]) => [own(key), tone]),
     (n, all) => { if ($("go").disabled && !$("go").hidden) $("why").textContent = `Preparing the coach's voice: ${n} of ${all}. This is quick next time.`; });
   return problem && `${problem} Using this browser's voice for missing lines.`;
 }
@@ -110,14 +114,24 @@ function stepBack(p, t) {
 const weight = () => +$("weight").value || 0;
 
 /* Suggests a target from the last set of this exercise at this weight. */
+let asked = 0;      // only the newest question may change the target
 async function suggest() {
-  const past = before(lift, weight(), source);
+  const past = before(lift, weight(), source), mine = ++asked;
   $("forget").hidden = !sets().length;
   try {
     const { target: t, why } = await (await fetch(`api/plan?${new URLSearchParams({ past })}`)).json();
+    if (mine !== asked) return;
     $("plan").textContent = why || "";
     if (past && !$("target").disabled) $("target").value = t;
   } catch { $("plan").textContent = ""; }
+}
+
+/* Sets the page up for a set from a plan. */
+async function setUpSet({ lift: next, reps: n, weight: kg }) {
+  if (next !== lift) document.querySelector(`#lifts input[value="${next}"]`).click();
+  $("weight").value = kg || ""; store.set(`weight ${lift}`, kg || "");
+  await suggest();
+  $("target").value = n;
 }
 
 async function choose(file, name) {
@@ -161,7 +175,7 @@ function reset() {
   $("setBtn").hidden = $("flip").hidden = $("sos").hidden = true;
   $("pause").hidden = $("again").hidden = $("progress").hidden = false; $("other").textContent = "Other video";
   $("drop").hidden = false; $("pick").textContent = LIFTS[lift].pick; $("sample").hidden = !info.sample || lift !== "squat"; $("file").value = "";
-  reps = []; $("reps").replaceChildren(); $("checks").replaceChildren(); viewShown = ""; gauge(null);
+  reps = []; $("reps").replaceChildren(); $("checks").replaceChildren(); $("after").replaceChildren(); viewShown = ""; gauge(null);
   call("Every rep gets a call before the next one starts.",
        LIFTS[lift].film);
 }
@@ -177,6 +191,7 @@ function stop(keepTalking = false) {
 async function start() {
   stop();
   const mine = run;
+  tools.close(); $("after").replaceChildren();
   reps = []; ended = false; waiting = 0; flash = null; unseenSince = null; viewShown = ""; lookedAgain = 0; relook = false;
   verdict = null; effort = null; hiddenNote = false;
   $("reps").replaceChildren(); $("checks").replaceChildren(); gauge(null);
@@ -187,7 +202,7 @@ async function start() {
   wake();
   if (cam) source = `camera ${Date.now()}`; else video.currentTime = 0;
   pace.t = null;
-  const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/live?${new URLSearchParams({ exercise: lift, target: target(), level: $("level").value, adjust: store.get(`effort ${lift}`) || 0,
+  const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/live?${new URLSearchParams({ exercise: lift, target: target(), level: $("level").value, who: $("who").value, adjust: store.get(`effort ${lift}`) || 0,
     past: before(lift, weight(), source) })}`);
   socket = ws;
   const greeting = new Promise(done => { opened = done; });
@@ -345,7 +360,9 @@ function summary() {
   const [worst] = Object.entries(count).sort((a, b) => b[1] - a[1]);
   const last = worst && reps.findLast(r => r.cue.issue === worst[0]);
   const clean = reps.filter(r => r.counted && r.sure && !r.cue.issue).length;
-  remember({ lift, weight: weight(), source, done: verdict.done, bad: verdict.bad, target: target(), rpe: verdict.rpe }); showWeek();
+  const marks = reps.filter(r => r.counted).map(r => r.cue.issue ? "b" : r.sure ? "g" : "u").join("");
+  const set = { lift, weight: weight(), source, done: verdict.done, bad: verdict.bad, target: target(), rpe: verdict.rpe, marks };
+  remember(set); showWeek();
   lastSet = { lift, done: verdict.done, target: target(), rpe: verdict.rpe, faults: count };
   const spoken = verdict.silent ? Promise.resolve() : speak(verdict, true);
   if (cam) afterSet(spoken);
@@ -354,6 +371,7 @@ function summary() {
   note(`${clean} clean.${last ? ` Most common fault: ${last.cue.why[lang]} (${worst[1]} ${worst[1] === 1 ? "time" : "times"})` : ""}`);
   $("asked").textContent = "How hard did that feel? 10 means you had no rep left.";
   $("feel").hidden = false; $("ask").hidden = false;
+  if (set.done) tools.setDone({ ...set, at: Date.now() }, worst?.[0]);
 }
 
 /* The lifter's own answer corrects the estimate, a bit at a time, for this exercise. */
@@ -602,6 +620,23 @@ async function hear(wait) {
   } catch (e) { $("hearing").textContent = e.message || "That didn't work. Tap to try again."; }
 }
 
+/* One sentence for the tools above the camera, as text. "" if nothing was said, or an emergency took over. */
+async function listenOnce(tell) {
+  if (!info.voice) return tell("Talking needs a Sarvam key. Type it instead."), "";
+  if (micOn || cam?.on) return tell("The microphone is busy. Type it instead."), "";
+  try { wake(); if (!await openEars()) throw 0; } catch { return tell("The microphone is blocked. Allow it in the address bar, or type."), ""; }
+  silence(); hearing(true); tell("Listening…");
+  const sound = await ears.listen(8);
+  hearing(false); tell(sound ? "Writing it down…" : "I didn't hear anything. Try again, or type it.");
+  if (!sound || active()) return "";
+  try {
+    const said = await understand(sound);
+    if (said.level === "sos") return ring("asked"), "";
+    tell(said.text ? "" : "I didn't catch that. Try again.");
+    return said.text;
+  } catch (e) { tell(e.message || "That didn't work. Try again."); return ""; }
+}
+
 /* A set said out loud, for when the camera wasn't on. Sarvam Dictate turns it into numbers. */
 async function logSet() {
   if (micOn) return ears.stop();
@@ -650,9 +685,7 @@ function showPlan() {
     const li = document.createElement("li");
     li.append(make("span", [e.day, e.name, e.sets && e.reps ? `${e.sets} × ${e.reps}` : e.reps ? `${e.reps} reps` : "", e.weight ? `${e.weight} kg` : ""].filter(Boolean).join(", ")));
     if (e.lift && e.reps) li.append(make("button", "Use for my next set", { onclick: () => {
-      const radio = document.querySelector(`#lifts input[value="${e.lift}"]`);
-      if (!radio.checked) radio.click();
-      $("weight").value = e.weight || ""; $("weight").onchange(); $("target").value = e.reps; $("target").onchange?.();
+      setUpSet(e);
       $("hearing").textContent = `Set up: ${info.exercises[e.lift]}, ${e.reps} reps.`;
     } }));
     list.append(li);
@@ -683,6 +716,12 @@ async function heard(text, said, aloud) {
   } catch (e) {
     throw e.name === "TimeoutError" || e instanceof TypeError || e instanceof SyntaxError ? new Error("I couldn't reach the coach. Check the connection and ask again.") : e;
   } finally { dots.remove(); }
+  await replied(answer, aloud);
+  if (aloud && answer.level !== "sos" && !active()) await listenNow();
+}
+
+/* Shows and says an answer, and takes the serious ones further. */
+async function replied(answer, aloud) {
   if (answer.level === "sos") return ring("asked");
   if (active()) return;
   const li = bubble("coach", answer.reply, answer.level === "none" ? "" : answer.level, answer.language);
@@ -696,7 +735,6 @@ async function heard(text, said, aloud) {
   $("hearing").textContent = "Tap the button when you want to talk.";
   if (!aloud && !cam) return;
   await sayLine(withVoice(answer.sound, answer.language), answer.reply, answer.language);
-  if (aloud) await listenNow();
 }
 
 /* The week so far, counted by the server from the sets kept in this browser. */
@@ -704,7 +742,7 @@ let week = null;
 async function showWeek() {
   const all = sets();
   try {
-    const r = await fetch("api/my-week", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sets: all }) });
+    const r = await fetch("api/my-week", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sets: all.map(({ source: _, marks: __, ...s }) => s) }) });
     if (!r.ok) return;
     week = await r.json();
   } catch { return; }
@@ -819,7 +857,7 @@ for (const [name, on] of [["dragover", true], ["dragleave", false], ["drop", fal
   });
 $("lang").onchange = async e => {
   lang = e.target.value;
-  store.set("language", lang);
+  store.set("language", lang); meet();
   if (!$("go").hidden || !$("controls").hidden) note(await loadVoice());
 };
 
@@ -846,13 +884,17 @@ for (const [key, name] of Object.entries(info.exercises)) {
   Object.assign(input, { type: "radio", name: "lift", value: key, checked: key === lift });
   input.onchange = () => {
     lift = key; note();
-    if (cam) { stop(); lookOut(); $("go").hidden = false; $("go").textContent = "Start the set"; call("Ready.", LIFTS[lift].film); loadVoice(); } else reset(); $("weight").value = store.get(`weight ${lift}`) || ""; suggest();
+    if (cam) { stop(); lookOut(); $("go").hidden = false; $("go").textContent = "Start the set"; call("Ready.", LIFTS[lift].film); loadVoice(); } else reset(); $("weight").value = store.get(`weight ${lift}`) || ""; suggest(); tools.lifted();
   };
   label.append(input, name); $("lifts").append(label);
 }
 $("level").replaceChildren(...Object.entries(info.levels).map(([key, name]) => new Option(name.toLowerCase(), key)));
 $("level").value = store.get("level") in info.levels ? store.get("level") : "strict";
 $("level").onchange = async () => { store.set("level", $("level").value); if (!$("go").hidden) note(await loadVoice()); };
+$("who").replaceChildren(...Object.entries(info.people).map(([key, { name }]) => new Option(name, key)));
+$("who").value = store.get("who") in info.people ? store.get("who") : "coach";
+const meet = () => { speakAs(who()); $("whoAbout").textContent = $("who").value === "coach" ? "" : `${who().about}${["hi-IN", "en-IN"].includes(lang) ? "" : " Speaks this way in Hindi and English only."}`; };
+$("who").onchange = async () => { store.set("who", $("who").value); meet(); if (!$("go").hidden) note(await loadVoice()); };
 $("target").value = store.get("target") || 8;
 $("target").onchange = () => { $("target").value = target(); store.set("target", target()); };
 $("weight").value = store.get(`weight ${lift}`) || "";
@@ -863,6 +905,7 @@ $("forget").onclick = () => { forget(); suggest(); };
 $("setup").onsubmit = e => e.preventDefault();
 $("feel").append(...[5, 6, 7, 8, 9, 10].map(n => Object.assign(document.createElement("button"), { textContent: n, onclick: () => felt(n) })));
 const kept = store.get("language"); if (info.languages[kept]) $("lang").value = lang = kept;
+meet();
 setUp(info.safety, () => { hangUp(""); return ears; }, () => { if (cam && !cam.on) $("hearing").textContent = "Tap the button when you want to talk."; });
 for (const id of ["goal", "food"]) { $(id).value = store.get(`my ${id}`) || ""; $(id).onchange = () => store.set(`my ${id}`, $(id).value); }
 $("place").value = store.get("alert place") || ""; $("place").onchange = () => store.set("alert place", $("place").value.trim());
@@ -871,6 +914,10 @@ $("pinRow").hidden = !info.alerts.length && !info.report; $("testAlert").hidden 
 $("contact").textContent = info.alerts.length ? `Alerts go to one contact by ${info.alerts.join(" and ")}. Enter the PIN to link this device. Without it, the siren still sounds but no message is sent.`
   : "No contact is set up on this copy of the app. The siren still sounds, and you'll see the message a contact would get.";
 $("testAlert").onclick = async () => { $("contact").textContent = "Sending…"; $("contact").textContent = outcome(await tell("test")); };
+tools.setUp({ info, keep: store, lang: () => lang, lift: () => lift, eats: () => $("food").value, setUp: setUpSet,
+  listen: listenOnce, listening: () => micOn, stopListening: () => ears?.stop(),
+  speak: (sound, text, language) => { if (!cam?.on && !active()) { wake(); sayLine(withVoice(sound, language), text, language); } },
+  serious: answer => { $("talk").scrollIntoView({ block: "nearest" }); wake(); replied(answer, true); } });
 document.body.classList.remove("loading");
 showPlan();
 showHow();

@@ -22,7 +22,7 @@ jobs:
       - run: pip install -r requirements-live.txt pytest==8.3.3 pip-audit
       - name: Known security holes in the libraries
         run: pip-audit -r requirements-live.txt || echo "::warning::A library has a known security hole. Update requirements-live.txt"
-      - run: python -m pytest -q tests/test_live.py tests/test_notes.py tests/test_talk.py tests/test_watch.py tests/test_week.py tests/test_awake.py tests/test_upkeep.py
+      - run: python -m pytest -q tests/test_live.py tests/test_notes.py tests/test_talk.py tests/test_watch.py tests/test_week.py tests/test_awake.py tests/test_upkeep.py tests/test_tools.py
         env:
           TEST_REDIS_URL: redis://127.0.0.1:6379
       - name: The app starts and answers

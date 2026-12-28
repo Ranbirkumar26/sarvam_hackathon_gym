@@ -31,7 +31,9 @@
 <form class="setup" id="setup">
   <label>Target reps <input type="number" id="target" min="1" max="50" value="8" inputmode="numeric"></label>
   <label>Weight <input type="number" id="weight" min="0" max="500" step="0.5" placeholder="none" inputmode="decimal"> kg</label>
+  <label>Your coach is <select id="who"></select></label>
   <label>When you slack, the coach is <select id="level"></select></label>
+  <p id="whoAbout"></p>
   <p id="plan"></p>
   <button type="button" class="link" id="forget" hidden>Forget my past sets</button>
 </form>
@@ -48,6 +50,51 @@
   <p id="contact"></p>
   <p>The camera can miss an accident or see one that isn't there. It doesn't replace a spotter or safety bars. In an emergency, call <a href="tel:112">112</a>.</p>
 </details>
+
+<nav class="tools" id="tools" aria-label="More from the coach">
+  <button type="button" data-open="today" aria-expanded="false" aria-controls="tool-today">Plan today's workout</button>
+  <button type="button" data-open="meal" aria-expanded="false" aria-controls="tool-meal">Check a meal</button>
+  <button type="button" data-open="form" aria-expanded="false" aria-controls="tool-form">Show me how</button>
+  <button type="button" data-open="progress" aria-expanded="false" aria-controls="tool-progress">My progress</button>
+</nav>
+
+<section class="tool-box" id="tool-today" aria-label="Plan today's workout" hidden>
+  <form id="wishForm"><label for="wish">How long do you have, and what do you want to train?</label>
+    <div class="line"><input id="wish" maxlength="300" autocomplete="off" placeholder="20 minutes, legs and shoulders"><button type="button" id="wishMic" class="speak">Say it</button><button class="main">Make my plan</button></div></form>
+  <div class="starters" id="wishes"><button type="button">20 minutes, legs and shoulders</button><button type="button">Ghar pe hoon, koi weight nahi hai</button><button type="button">Aaj vrat hai, halka workout chahiye</button></div>
+  <p id="wishNote" role="status"></p>
+  <div id="sessionBox" hidden></div>
+</section>
+
+<section class="tool-box" id="tool-meal" aria-label="Check a meal" hidden>
+  <form id="mealForm"><label for="ate">What did you eat?</label>
+    <div class="line"><input id="ate" maxlength="300" autocomplete="off" placeholder="2 roti, dal aur dahi"><button type="button" id="mealMic" class="speak">Say it</button>
+      <label class="speak">Photo <input type="file" id="mealPhoto" accept="image/*"></label><button class="main">Count the protein</button></div></form>
+  <p id="mealNote" role="status"></p>
+  <div id="mealBox" hidden></div>
+  <small class="fine">Your photo is made smaller, sent to Sarvam to be read, and not kept. These are estimates, not medical advice.</small>
+</section>
+
+<section class="tool-box" id="tool-form" aria-label="Show me how" hidden>
+  <div id="mistakes" class="starters" role="group" aria-label="Mistakes the camera can see"></div>
+  <div class="pair"><p class="yes"><b>Right</b> <span id="rightText"></span></p><p class="no"><b>Wrong</b> <span id="wrongText"></span></p></div>
+  <div class="figures"><canvas id="figures" tabindex="0" role="img" aria-label="Two 3D figures doing the same rep. The one in green is right, the one in red is wrong. Drag, or use the arrow keys, to turn them."></canvas></div>
+  <div class="views" id="views"><button type="button" data-view="side">From the side</button><button type="button" data-view="front">From the front</button><button type="button" id="turnPlay">Pause</button><span>Drag to turn them.</span></div>
+  <p id="formNote" role="status"></p>
+</section>
+
+<section class="tool-box" id="tool-progress" aria-label="My progress" hidden>
+  <div class="halves"><div>
+    <ol class="days" id="days"></ol>
+    <p id="daysText"></p>
+    <p><label>My goal is <select id="daysGoal"><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select> days a week</label></p>
+    <div id="bestBox"><h2>Best sets</h2><ul class="rows" id="best"></ul></div>
+    <small class="fine">Counted from the sets kept in this browser. Rest days don't break anything.</small>
+  </div>
+  <div id="cardBox" hidden><canvas id="card" role="img"></canvas><div class="views"><button type="button" class="main" id="share">Share this set</button><button type="button" id="download">Download</button></div></div></div>
+</section>
+
+<div class="session" id="sessionBar" hidden></div>
 
 <main>
   <section class="floor" aria-label="Your video">
@@ -84,6 +131,7 @@
       <p id="why">Film from the side to check depth and back. Film from the front, feet in frame, to check knees.</p>
       <div class="effort" id="effort" hidden><span id="rpe"></span><div class="bar" aria-hidden="true"><i id="rpebar"></i></div></div>
       <div class="ask" id="ask" hidden><p id="asked">How hard did that feel? 10 means you had no rep left.</p><div id="feel"></div></div>
+      <div id="after"></div>
       <button id="sample" class="plain" hidden>Try the sample video</button>
     </div>
     <section class="talk" id="talk" aria-label="Talk to the coach">

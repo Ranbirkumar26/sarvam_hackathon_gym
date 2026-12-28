@@ -5,8 +5,11 @@ let audio, queue = [], playing = null;
 export const wake = () => { audio ??= new AudioContext(); audio.resume(); };
 
 /* The voice picked on the voice test page, if it is still one this app offers. */
+let person = null;       // a coach with a character brings their own voice, where they have one
+export const speakAs = who => { person = who; };
 export function pickedVoice(info, lang) {
-  let picked;
+  let picked = person?.voices[lang];
+  if (info.voices[lang].includes(picked)) return picked;
   try { picked = localStorage.getItem(`coach ${lang}`); } catch { /* storage is off: use the first voice */ }
   return info.voices[lang].includes(picked) ? picked : info.voices[lang][0];
 }

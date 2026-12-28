@@ -23,6 +23,14 @@ Press **Use the camera** and put the phone or laptop where it can see your whole
 | Chest pain, fainting, numbness | Stop, call 112, and it offers to alert your contact |
 | Steroids, crash diets, an eating problem | A fixed, careful reply, never tips |
 
+## Before and after the set
+
+- **Plan today's workout.** Say "20 minutes, legs and shoulders" or "aaj vrat hai, halka workout". Sarvam 105B works out what you asked for. Fixed rules then choose the sets from the lifts the camera can coach and your own last weights (`live/session.py`). Rest is timed, and each set is loaded for you.
+- **Check a meal.** Say it, type it or photograph it. A model only names the foods and servings. The protein and calories come from a table of 91 common Indian foods (`live/meal.py`), so the same plate always gives the same answer. The table holds typical values, so a real plate can easily be 20% off. A food that isn't in the table is marked as the AI's guess.
+- **Show me how.** The same rep done right and wrong, side by side in 3D, for the nine mistakes the camera looks for most. After a set, one button opens the mistake you made.
+- **My progress.** Days this week, weeks in a row on target, your best sets, and a picture of any set to share, with a green or red plate for every rep. It all stays in your browser.
+- **Pick your coach.** Bade Bhaiya teases you, and Principal Ma'am marks your set like an exam, in Hindi and English. Form corrections and safety lines stay plain with every coach.
+
 **Sarvam products, each with one job**
 
 | Product | Job |
@@ -33,6 +41,7 @@ Press **Use the camera** and put the phone or laptop where it can see your whole
 | Prism | A second check for emergencies beside the fixed rules, by probability |
 | Mayura | Carries the chat in every language the coach speaks, so the safety rules read all of them. Also puts the emergency alert in your contact's language (`ALERT_LANGUAGE`) |
 | Dictate | "Bench, 60 kilos, 8 reps" becomes a logged set |
+| Token Factory | Serves Sarvam 105B, and Gemma 4, which looks at meal photos |
 | Document AI | Reads a photo of a training plan or diet chart, and sets up your next set from it |
 | Voice Agents | A spoken weekly check-in that knows your week. If you mention chest pain, the fixed rules cut in. Setup: [agent/check-in.md](agent/check-in.md) |
 | Cowork | An agent reads your week from the app and emails a report every Sunday. Setup: [cowork/README.md](cowork/README.md) |

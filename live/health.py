@@ -12,6 +12,7 @@ from collections import defaultdict, deque
 FAILS, REST = 4, 20         # this many failures in a row, then this many seconds of not asking
 PRODUCTS = {
     "Sarvam 105B": "answers questions, over Token Factory",
+    "Gemma 4": "looks at meal photos, over Token Factory",
     "Prism": "spots danger signs and off-topic questions",
     "Saaras": "hears what you say",
     "Bulbul": "the coach's voice",
@@ -24,8 +25,8 @@ PATHS = {"/v2/chat/completions": "Sarvam 105B", "/v1/chat/completions": "Sarvam 
          "/translate": "Mayura", "/v2/dictate": "Dictate"}
 
 
-def product(path: str) -> str:
-    return PATHS.get(path) or ("Document AI" if path.startswith("/doc-ai") else path)
+def product(path: str, model: str = "") -> str:
+    return "Gemma 4" if model == "gemma4" else PATHS.get(path) or ("Document AI" if path.startswith("/doc-ai") else path)
 
 
 def log(event: str, **facts) -> None:

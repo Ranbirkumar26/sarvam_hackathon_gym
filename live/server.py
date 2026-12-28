@@ -17,13 +17,14 @@ from fastapi import FastAPI, Query, Request, Response, WebSocket, WebSocketDisco
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import awake, notes, safety, talk, week
+from . import awake, meal, notes, safety, session, talk, week
 from .alert import REASONS, Alerts
 from .checkin import LONGEST, CheckIn
-from .cues import EXERCISES, LANGUAGES, LEVELS, LINES, Cues, clips_for
+from .cues import EXERCISES, LANGUAGES, LEVELS, SPOKEN, Cues, clips_for
 from .engine import LiveCoach, Point
 from .health import PRODUCTS, breaker, log, times
 from .memory import Past, plan
+from .people import PEOPLE, own_lines
 from .press import PressCoach
 from .store import Store
 from .tones import TONES, VOICES
@@ -172,8 +173,8 @@ async def seat(ws: WebSocket):
 
 @app.websocket("/live")
 async def live(ws: WebSocket, exercise: str = "squat", target: int = 8, level: str = "strict", adjust: float = 0,
-               past: str = "") -> None:
-    known = exercise in EXERCISES and level in LEVELS and 1 <= target <= 50 and math.isfinite(adjust)
+               past: str = "", who: str = "coach") -> None:
+    known = exercise in EXERCISES and level in LEVELS and 1 <= target <= 50 and math.isfinite(adjust) and who in PEOPLE
     try:
         before = Past.read(past)
     except ValueError:
@@ -183,12 +184,12 @@ async def live(ws: WebSocket, exercise: str = "squat", target: int = 8, level: s
         return
     log("set", exercise=exercise, level=level)
     async with seat(ws) as free:
-        await (coaching(ws, exercise, target, level, adjust, before) if free else ws.close(1013))
+        await (coaching(ws, exercise, target, level, adjust, before, who) if free else ws.close(1013))
 
 
-async def coaching(ws: WebSocket, exercise: str, target: int, level: str, adjust: float, before: Past | None) -> None:
+async def coaching(ws: WebSocket, exercise: str, target: int, level: str, adjust: float, before: Past | None, who: str) -> None:
     await ws.accept()
-    coach, cues = LiveCoach() if exercise == "squat" else PressCoach(exercise), Cues(exercise, target, level, adjust, before)
+    coach, cues = LiveCoach() if exercise == "squat" else PressCoach(exercise), Cues(exercise, target, level, adjust, before, who)
     try:
         await ws.send_json({"opening": cues.opening()})
         while True:
@@ -375,6 +376,54 @@ async def read_plan(request: Request):
         return refuse(502, str(e))
 
 
+@app.post("/api/meal")
+async def check_meal(request: Request, eats: str = Query("", max_length=10), coach: str = Query("en-IN", max_length=10)):
+    """A meal in words or a photo, as protein and calories. Neither is kept."""
+    data = await read_body(request, meal.MAX_PHOTO)
+    photo, text = meal.photo_type(data or b""), ""
+    if data and not photo:
+        try:
+            body = json.loads(data)
+            text = " ".join(str(body["text"]).split())[:meal.MAX_WORDS] if isinstance(body["text"], str) else ""
+        except (ValueError, KeyError, TypeError, RecursionError):
+            pass
+    coach = coach if coach in LANGUAGES else "en-IN"
+    if text and (answer := talk.first(text, coach if coach == "hi-IN" else "en-IN")):      # the safety rules come first, here too
+        return answer | {"items": [], "sound": f"safety/{answer['language']}/{answer['key']}.wav"}
+    if problem := await paid(request, bool(photo or text), "Say what you ate, or send a photo (JPG or PNG)."):
+        return problem
+    try:
+        items = await (meal.from_photo(voice, data) if photo else meal.from_words(voice, text))
+        if not items:
+            return refuse(422, "I couldn't see any food in that photo. Try one from above, in good light." if photo
+                          else "I couldn't find any food in that. Try something like: 2 roti, dal and dahi.")
+        out = await meal.result(voice, items, eats, coach)
+    except VoiceError as e:
+        return refuse(502, str(e))
+    return out | {"key": "", "level": "none", "sound": await waiting_line(out["language"], out["tip"])}
+
+
+@app.post("/api/session")
+async def plan_session(request: Request):
+    """A workout from one sentence, like "20 minutes, no bench, legs are sore". The camera then coaches every set of it."""
+    body = await read_json(request, 60000)
+    text = " ".join(body["text"].split())[:300] if body and isinstance(body.get("text"), str) else ""
+    language = "hi-IN" if body and body.get("coach") == "hi-IN" else "en-IN"
+    if text and (answer := talk.first(text, language)):
+        return answer | {"steps": [], "sound": f"safety/{language}/{answer['key']}.wav"}
+    if problem := await paid(request, bool(text), "Say how long you have and what you want to train."):
+        return problem
+    try:
+        (level, _), wish = await asyncio.gather(notes.prism(voice, text), session.understand(voice, text))
+        if level in ("red", "doctor"):
+            return talk.fixed(level, language, level) | {"steps": [], "sound": f"safety/{language}/{level}.wav"}
+        return session.build(wish, week.tidy(body.get("sets") or [], time.time())) | {"key": "", "level": "none"}
+    except ValueError:
+        return refuse(422, "That isn't a training log.")
+    except VoiceError as e:
+        return refuse(502, str(e))
+
+
 async def paid(request: Request, good: bool, why: str) -> JSONResponse | None:
     """The checks before anything that spends credits. None means go ahead."""
     if not ours(request.headers):
@@ -520,7 +569,7 @@ def status() -> dict:
 
 @app.get("/api/info")
 def info() -> dict:
-    return {"languages": LANGUAGES, "lines": LINES, "voice": bool(voice.key), "sample": SAMPLE.exists(),
+    return {"languages": LANGUAGES, "lines": SPOKEN, "people": {k: {**who, "own": own_lines(k)} for k, who in PEOPLE.items()}, "voice": bool(voice.key), "sample": SAMPLE.exists(),
             "exercises": EXERCISES, "levels": LEVELS, "voices": {lang: list(names) for lang, names in VOICES.items()},
             "clips": {key: {level: clips_for(key, level) for level in LEVELS} for key in EXERCISES},
             "tones": {key: how for key, (how, _, _) in TONES.items()}, "strain": {key: s for key, (_, _, s) in TONES.items()},
