@@ -23,9 +23,9 @@ services:
       - key: KEEP_AWAKE      # a visit every 10 minutes, so the free plan doesn't sleep. 0 turns it off
         value: "1"
       - key: MAX_TALKS_PER_HOUR
-        value: 40
+        value: 200
       - key: MAX_TALKS_PER_DAY
-        value: 500
+        value: 1500
       - key: REDIS_URL       # the coach's sounds and the limits live here, so a redeploy doesn't lose them
         fromService:
           type: keyvalue
