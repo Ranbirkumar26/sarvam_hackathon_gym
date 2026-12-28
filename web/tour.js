@@ -37,6 +37,7 @@ function show(n) {
   const target = $(s.mark);
   target.classList.add("toured"); target.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   const box = target.getBoundingClientRect(); card.classList.toggle("left", box.left > innerWidth * .4);      // never on top of what it points at
+  card.classList.toggle("up", n === STEPS.length - 1);      // the last one points near the end of the page, so on a phone the card moves to the top
   const title = make("h2", s.title, { tabIndex: -1 }), row = make("div", "", { className: "row" });
   const next = make("button", n === STEPS.length - 1 ? "Done" : "Next", { type: "button", className: "main", onclick: () => show(n + 1) });
   if (n) row.append(make("button", "Back", { type: "button", onclick: () => show(n - 1) }));

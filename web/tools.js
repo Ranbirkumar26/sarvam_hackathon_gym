@@ -15,6 +15,7 @@ export function open(name) {
     const on = b.dataset.open === name;
     b.setAttribute("aria-expanded", on); $(`tool-${b.dataset.open}`).hidden = !on;
   }
+  if (name && $(`tool-${name}`).getBoundingClientRect().top < 0) $(`tool-${name}`).scrollIntoView();      // on a phone the buttons are at the bottom of the screen
   if (name !== "form") theStage?.play(false);
   if (name === "progress") showProgress();
   if (name === "form") showForm(); else walk(false);

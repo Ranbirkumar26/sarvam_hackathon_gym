@@ -1,3 +1,4 @@
+import { loadBar, showLift } from "./lifter.js";
 import { pickedVoice, preload, say, sayLine, silence, speakAs, wake } from "./sound.js";
 import { Ears, understand } from "./ears.js";
 import { active, check, line, okay, outcome, prepare, ring, setUp, tell } from "./alarm.js";
@@ -125,7 +126,7 @@ async function suggest() {
     const { target: t, why } = await (await fetch(`api/plan?${new URLSearchParams({ past })}`)).json();
     if (mine !== asked) return;
     $("plan").textContent = why || "";
-    if (past && !$("target").disabled) $("target").value = t;
+    if (past && !$("target").disabled) { $("target").value = t; if (!reps.length) rack(); }
   } catch { $("plan").textContent = ""; }
 }
 
@@ -134,7 +135,7 @@ async function setUpSet({ lift: next, reps: n, weight: kg }) {
   if (next !== lift) document.querySelector(`#lifts input[value="${next}"]`).click();
   $("weight").value = kg || ""; store.set(`weight ${lift}`, kg || "");
   await suggest();
-  $("target").value = n;
+  $("target").value = n; rack();
 }
 
 async function choose(file, name) {
@@ -178,7 +179,7 @@ function reset() {
   $("setBtn").hidden = $("flip").hidden = $("sos").hidden = true; big.leave();
   $("pause").hidden = $("again").hidden = $("progress").hidden = false; $("other").textContent = "Other video";
   $("drop").hidden = false; $("pick").textContent = LIFTS[lift].pick; $("sample").hidden = !info.sample || lift !== "squat"; $("file").value = "";
-  reps = []; $("reps").replaceChildren(); $("checks").replaceChildren(); $("after").replaceChildren(); viewShown = ""; gauge(null);
+  reps = []; $("reps").replaceChildren(); $("checks").replaceChildren(); $("after").replaceChildren(); viewShown = ""; gauge(null); rack(); showLift(lift);
   call("Every rep gets a call before the next one starts.",
        LIFTS[lift].film);
 }
@@ -197,7 +198,7 @@ async function start() {
   tour.end(); tools.close(); $("after").replaceChildren(); big.count(0, target()); big.rest("");
   reps = []; ended = false; waiting = 0; flash = null; unseenSince = null; viewShown = ""; lookedAgain = 0; relook = false;
   verdict = null; effort = null; hiddenNote = false;
-  $("reps").replaceChildren(); $("checks").replaceChildren(); gauge(null);
+  $("reps").replaceChildren(); $("checks").replaceChildren(); gauge(null); rack();
   $("target").disabled = $("level").disabled = $("weight").disabled = true;
   asking = offering = false; ears?.stop();
   $("go").hidden = true; $("controls").hidden = false; $("pause").textContent = "Pause"; $("pause").disabled = false;
@@ -316,7 +317,7 @@ function finish(rep) {
   speak(cue);
   if (cam) cam.moved = now();
   rep.lag = cam ? Math.max(0, now() - rep.end) : Math.max(0, video.currentTime - rep.end) / video.playbackRate;
-  reps.push(rep);
+  reps.push(rep); rack();
   if (rep.counted) big.count(rep.number, target());
   call(cue.say[lang], cue.why[lang], cue.mood, lang.slice(0, 2));
   showEffort(cue);
@@ -351,6 +352,9 @@ function checks({ view, checks: c }) {
   }));
 }
 
+/* One plate for every counted rep. */
+const marksOf = list => list.filter(r => r.counted).map(r => r.cue.issue ? "b" : r.sure ? "g" : "u").join("");
+const rack = () => loadBar(marksOf(reps), target());
 const target = () => Math.max(1, Math.min(50, Math.round(+$("target").value) || 8));
 
 function summary() {
@@ -364,7 +368,7 @@ function summary() {
   const [worst] = Object.entries(count).sort((a, b) => b[1] - a[1]);
   const last = worst && reps.findLast(r => r.cue.issue === worst[0]);
   const clean = reps.filter(r => r.counted && r.sure && !r.cue.issue).length;
-  const marks = reps.filter(r => r.counted).map(r => r.cue.issue ? "b" : r.sure ? "g" : "u").join("");
+  const marks = marksOf(reps);
   const set = { lift, weight: weight(), source, done: verdict.done, bad: verdict.bad, target: target(), rpe: verdict.rpe, marks };
   remember(set); showWeek();
   lastSet = { lift, done: verdict.done, target: target(), rpe: verdict.rpe, faults: count };
@@ -431,16 +435,16 @@ function gauge(depth) {
     if (text) e.textContent = text;
     parts.push(e);
   };
-  add("rect", { x: 44, y: 40, width: 32, height: 520, fill: "#f3f6f7", stroke: "#b4c0c7" });
+  add("rect", { x: 44, y: 40, width: 32, height: 520, fill: "#fff" });
   add("rect", { x: 44, y: yOf(g.good[0]), width: 32, height: yOf(g.good[1]) - yOf(g.good[0]), fill: "#bfe0cf" });
   add("text", { x: 60, y: 28, "text-anchor": "middle" }, g.top);
   add("text", { x: 60, y: 580, "text-anchor": "middle" }, g.bottom);
-  add("line", { x1: 36, x2: 84, y1: yOf(g.line), y2: yOf(g.line), stroke: "#14212b", "stroke-width": 2 });
-  add("text", { x: 0, y: yOf(g.line) - 6 }, g.name[0]); add("text", { x: 0, y: yOf(g.line) + 14 }, g.name[1]);
+  add("line", { x1: 36, x2: 84, y1: yOf(g.line), y2: yOf(g.line), stroke: "#f3b90c", "stroke-width": 3 });
+  add("text", { x: 38, y: yOf(g.line) - 6, "text-anchor": "end" }, g.name[0]); add("text", { x: 38, y: yOf(g.line) + 16, "text-anchor": "end" }, g.name[1]);
   for (const [i, r] of reps.entries()) {
     const now = i === reps.length - 1, y = yOf(r.depth), c = r.cue.issue ? COLOUR.fix : COLOUR.good;
     add("line", { x1: 46, x2: now ? 88 : 74, y1: y, y2: y, stroke: c, "stroke-width": now ? 4 : 2, opacity: now ? 1 : .45 });
-    if (now) add("text", { x: 92, y: y + 5, style: `fill:${c};font-size:16px` }, r.counted ? r.number : "–");
+    if (now) add("text", { x: 92, y: y + 5, style: "font-size:16px" }, r.counted ? r.number : "–");
   }
   if (depth !== null) add("rect", { x: 40, y: yOf(depth) - 5, width: 40, height: 10, rx: 2, fill: COLOUR.blue });
   $("gauge").replaceChildren(...parts);
@@ -920,7 +924,7 @@ const meet = () => { speakAs(who()); $("who").textContent = coach === "coach" ? 
 async function pickCoach(id) { coach = id; store.set("who", id); meet(); if (!$("go").hidden) note(await loadVoice()); }
 $("who").onclick = () => tools.open("coach");
 $("target").value = store.get("target") || 8;
-$("target").onchange = () => { $("target").value = target(); store.set("target", target()); };
+$("target").onchange = () => { $("target").value = target(); store.set("target", target()); if (!reps.length) rack(); };
 $("weight").value = store.get(`weight ${lift}`) || "";
 $("weight").onchange = () => { store.set(`weight ${lift}`, weight() || ""); suggest(); };
 let typing;
