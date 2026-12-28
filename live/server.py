@@ -291,7 +291,8 @@ async def converse_in(theirs: str, turn: talk.Turn, request: Request):
         answer = await answer_to(replace(turn, text=english[:talk.MAX_TEXT], language="en-IN"), request, counted=True)
     if isinstance(answer, JSONResponse):
         return answer
-    answer |= {"heard_as": english}         # their own words in English, so a bad translation can be spotted
+    # Both sides in English. The page sends them back as the conversation so far, because the model loses the thread in a mix of scripts.
+    answer |= {"heard_as": english, "said_as": answer["reply"]}
     reply = await notes.translate(voice, answer["reply"], "en-IN", theirs) if voice.key else ""
     if answer["key"] not in ("", "off_topic", "no_set", "trouble"):      # a safety line stays word for word. The translation is added under it, and said after it
         return answer | ({"also": reply, "also_language": theirs, "also_sound": await waiting_line(theirs, reply)} if reply else {})

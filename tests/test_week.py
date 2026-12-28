@@ -152,6 +152,7 @@ def test_a_tamil_question_is_answered_and_spoken_in_tamil(sarvam):  # noqa: F811
                    "/v2/systemone": odds(.01, .01), "/v2/chat/completions": chat("Eat dal.")[0] if isinstance(chat("Eat dal."), list) else chat("Eat dal.")}
     r = TestClient(server.app).post("/api/talk", json={"text": "எவ்வளவு புரதம்?"}).json()
     assert r["reply"] == "பருப்பு சாப்பிடுங்கள்." and r["language"] == "ta-IN"
+    assert r["heard_as"] == "How much protein?" and r["said_as"] == "Eat dal."
     waiting = [json.loads(what) for key, (_, what) in server.store.near.items() if key.startswith("said/")]
     assert waiting == [["ta-IN", "பருப்பு சாப்பிடுங்கள்."]]
     asked = json.loads(next(a for a in sarvam.asked if a.url.path == "/v2/chat/completions").content)

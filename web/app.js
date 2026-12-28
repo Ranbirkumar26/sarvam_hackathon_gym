@@ -591,7 +591,7 @@ function thinking() {
 }
 
 const withVoice = (address, language) => `${address}?${new URLSearchParams({ voice: pickedVoice(info, language) })}`;
-const sayFixed = key => { const l = line(key, lang); bubble("coach", l.text, "", l.language); return sayLine(withVoice(l.url, l.language), l.text, l.language, true); };
+const sayFixed = key => { const l = line(key, lang); bubble("coach", l.text, "", l.language); history_.at(-1).english = info.safety[key]["en-IN"]; return sayLine(withVoice(l.url, l.language), l.text, l.language, true); };
 
 async function afterSet(spoken) {
   const mine = cam, turn = run;
@@ -708,6 +708,7 @@ const YES = /\b(?:yes|yeah|yep|please|haa?n|ok(?:ay)?|sure)\b|हाँ|हा�
 
 async function heard(text, said, aloud) {
   bubble("me", text);
+  const mine = history_.at(-1);
   if (said?.level === "sos") return ring("asked");
   if (offering && YES.test(text)) { offering = false; return message(); }
   offering = false;
@@ -719,9 +720,10 @@ async function heard(text, said, aloud) {
   let answer;
   try {
     const r = await fetch("api/talk", { method: "POST", headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout(90000), body: JSON.stringify({
-      text, history: history_.slice(0, -1), goal: $("goal").value, food: $("food").value, last: lastSet, plan: myPlan, coach: lang }) });
+      text, history: history_.slice(0, -1).map(h => ({ who: h.who, text: h.english || h.text })), goal: $("goal").value, food: $("food").value, last: lastSet, plan: myPlan, coach: lang }) });
     answer = await r.json();
     if (!r.ok) throw new Error(answer.error);
+    if (answer.heard_as) mine.english = answer.heard_as;
   } catch (e) {
     throw e.name === "TimeoutError" || e instanceof TypeError || e instanceof SyntaxError ? new Error("I couldn't reach the coach. Check the connection and ask again.") : e;
   } finally { dots.remove(); }
@@ -734,6 +736,7 @@ async function replied(answer, aloud) {
   if (answer.level === "sos") return ring("asked");
   if (active()) return;
   const li = bubble("coach", answer.reply, answer.level === "none" ? "" : answer.level, answer.language);
+  if (answer.said_as) history_.at(-1).english = answer.said_as;
   if (answer.also) li.append(Object.assign(document.createElement("p"), { textContent: answer.also, lang: answer.also_language.slice(0, 2) }));
   if (answer.level === "red") {
     offering = true;
