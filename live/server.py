@@ -270,28 +270,33 @@ async def converse(request: Request):
         turn = talk.Turn.read(body)
     except (ValueError, KeyError, TypeError, OverflowError):
         return refuse(422, "That isn't something I can answer.")
-    theirs = notes.written_in(turn.text, str(body.get("coach") or ""))
-    if theirs and not talk.first(turn.text, "en-IN"):
+    coach = str(body.get("coach") or "")
+    if theirs := notes.reply_in(turn.text, coach):
         return await converse_in(theirs, turn, request)
-    return await answer_to(turn, request)
+    return await answer_to(replace(turn, language="hi-IN") if coach == "hi-IN" else turn, request)
 
 
 async def converse_in(theirs: str, turn: talk.Turn, request: Request):
     """Another Indian language. Mayura turns it into English first, so every safety rule and check reads it too."""
-    if problem := await paid(request, True, ""):
-        return problem
-    english = await notes.translate(voice, turn.text, theirs, "en-IN")
-    if not english:
-        return refuse(502, "I couldn't translate that. Try again, or use English or Hindi.")
-    answer = await answer_to(replace(turn, text=english[:talk.MAX_TEXT], language="en-IN"), request)
+    if talk.first(turn.text, "en-IN"):       # the rules know chest pain and "help" in every language. That needs no key, no limit and no translation
+        answer = await answer_to(replace(turn, language="en-IN"), request)
+    else:
+        if problem := await paid(request, True, ""):
+            return problem
+        latin = not notes.written_in(turn.text, theirs)
+        english = turn.text if latin and notes.in_english(turn.text) else await notes.translate(voice, turn.text, theirs, "en-IN") or (turn.text if latin else "")
+        if not english:
+            return refuse(502, "I couldn't translate that. Try again, or use English or Hindi.")
+        answer = await answer_to(replace(turn, text=english[:talk.MAX_TEXT], language="en-IN"), request, counted=True)
     if isinstance(answer, JSONResponse):
         return answer
-    reply = await notes.translate(voice, answer["reply"], "en-IN", theirs)
-    if answer["key"]:          # a safety line stays word for word. The translation is only added under it
-        return answer | {"also": reply, "also_language": theirs}
+    reply = await notes.translate(voice, answer["reply"], "en-IN", theirs) if voice.key else ""
+    if answer["key"] not in ("", "off_topic", "no_set", "trouble"):      # a safety line stays word for word. The translation is added under it, and said after it
+        return answer | ({"also": reply, "also_language": theirs, "also_sound": await waiting_line(theirs, reply)} if reply else {})
     if not reply:
         return answer
-    await store.take(answer["sound"].removesuffix(".wav"))
+    if not answer["key"]:
+        await store.take(answer["sound"].removesuffix(".wav"))
     return answer | {"reply": reply, "language": theirs, "sound": await waiting_line(theirs, reply)}
 
 
@@ -313,18 +318,19 @@ def ending(body: dict) -> str:
         return "?"
 
 
-async def answer_to(turn: talk.Turn, request: Request):
+async def answer_to(turn: talk.Turn, request: Request, counted: bool = False):
     language = turn.language or safety.speech_language(turn.text)
     answer = talk.first(turn.text, language)      # the rules answer first, and need no key and no limit
     if not answer:
         if not voice.key:
             return refuse(503, "Talking needs a Sarvam key in .env.")
-        if not await limit.take(visitor(request)):
+        if not counted and not await limit.take(visitor(request)):
             return refuse(429, "That's a lot of talking for one hour. Take a break and try later.")
         try:
             # Prism looks for danger while Sarvam 105B writes the answer. Either can raise the alarm.
             # Prism also decides what is off topic: it is far better at that than the chat model.
             (level, gym), body = await asyncio.gather(notes.prism(voice, turn.text), voice.think(talk.request(turn, language)), return_exceptions=True)
+            gym = gym or talk.social(turn.text) or gym      # "thanks, bhai" is conversation, whatever Prism makes of it
             if level in ("red", "doctor"):
                 answer = talk.fixed(level, language, level)
             elif gym is False:

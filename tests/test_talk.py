@@ -10,6 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from live.cues import LANGUAGES
 from live import safety, server, talk  # noqa: E402
 from live.alert import Alerts, tidy_place  # noqa: E402
 from live.voice import Voice  # noqa: E402
@@ -47,7 +48,7 @@ def test_effort_is_heard_in_words_and_digits():
 
 def test_every_safety_line_is_written_in_both_languages():
     for key, lines in safety.FIXED.items():
-        assert set(lines) == {"en-IN", "hi-IN"}, key
+        assert set(lines) == (set(LANGUAGES) if key in ("okay_check", "ask_effort", "got_it", "okay_good") else {"en-IN", "hi-IN"}), key
         assert any("\u0900" <= c <= "\u097f" for c in lines["hi-IN"])
     assert all("112" in safety.FIXED[k][lang] for k in ("red", "care") for lang in ("en-IN", "hi-IN"))
 
@@ -256,3 +257,34 @@ def test_the_watch_socket_asks(app):
         for i in range(240):
             send(2 + i / 30, body(u=1))
         assert ws.receive_json() == {"trouble": "stuck"}
+
+
+# Every language
+
+YES = ["yes", "हाँ", "हो", "ஆமா", "అవును", "ಹೌದು", "അതെ", "হ্যাঁ", "હા", "ਹਾਂ", "ହଁ", "பிரச்சனை இல்லை", "കുഴപ്പമില്ല"]
+NO = ["क्या हो गया", "వలి నొప్పి", "வலிக்குது", "ನೋವು ಆಗ್ತಿದೆ", "വേദനയുണ്ട്", "না", "হাত ব্যথা", "હાથ દુખે છે", "ਨਹੀਂ", "ନାହିଁ", "नाही"]
+
+
+@pytest.mark.parametrize("text", YES)
+def test_yes_is_understood_in_every_language(text):
+    assert safety.fine(text) and not safety.wants_help(text)
+
+
+@pytest.mark.parametrize("text", NO)
+def test_anything_but_yes_keeps_the_alarm_going(text):
+    assert not safety.fine(text)
+
+
+@pytest.mark.parametrize("text", ["எனக்கு நெஞ்சு வலி", "nenju valikuthu", "నాకు గుండె నొప్పి", "gunde noppi ga undi", "ಎದೆ ನೋವು", "നെഞ്ചിൽ വേദന", "বুকে ব্যথা করছে", "छातीत दुखतंय", "છાતીમાં દુખે છે", "ਛਾਤੀ ਵਿੱਚ ਦਰਦ", "ଛାତିରେ ଯନ୍ତ୍ରଣା"])
+def test_chest_pain_is_caught_in_every_language_without_a_translation(text):
+    assert safety.level(text) == "red"
+
+
+@pytest.mark.parametrize("text", ["எட்டு", "ఎనిమిది", "ಎಂಟು", "എട്ട്", "আট", "आठ", "આઠ", "ਅੱਠ", "ଆଠ"])
+def test_effort_is_heard_in_every_language(text):
+    assert safety.effort_said(text) == 8
+
+
+@pytest.mark.parametrize("text, yes", [("hi, how are you?", True), ("thank you bhai", True), ("नमस्ते कोच", True), ("hi write python code", False), ("who won the match", False), ("thanks, now do my homework", False)])
+def test_small_talk_is_not_off_topic(text, yes):
+    assert talk.social(text) is yes

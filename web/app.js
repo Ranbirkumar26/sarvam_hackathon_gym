@@ -4,6 +4,8 @@ import { Ears, understand } from "./ears.js";
 import { active, check, line, okay, outcome, prepare, ring, setUp, tell } from "./alarm.js";
 import { before, forget, remember, sets } from "./history.js";
 import * as tools from "./tools.js";
+import { STARTERS } from "./starters.js";
+import { face } from "./coaches.js";
 import * as tour from "./tour.js";
 import * as big from "./big.js";
 
@@ -479,7 +481,7 @@ async function openCamera() {
     call("Getting ready.", "Loading the body tracker and the coach's voice.");
     const mine = cam;
     if (stream.getAudioTracks().length) { ears?.close(); ears = new Ears(stream); await ears.open(); }
-    const [, trouble] = await Promise.all([loadPose(true), loadVoice(), prepare(safe())]);
+    const [, trouble] = await Promise.all([loadPose(true), loadVoice(), prepare(lang)]);
     if (cam !== mine) return;
     latest = null; pose.reset(); await pose.send({ image: video });
     lookOut(); see(mine); stayAwake();
@@ -541,7 +543,6 @@ function endSet() {
   ended = true; setTimeout(() => ended && summary(), 800);
 }
 
-const safe = () => lang === "hi-IN" ? "hi-IN" : "en-IN";    // the languages the safety lines are checked in
 
 function lookOut() {
   const mine = cam;
@@ -549,7 +550,7 @@ function lookOut() {
   const old = mine.watch;
   const ws = mine.watch = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/watch?exercise=${lift}`);
   old?.close();
-  ws.onmessage = m => check(JSON.parse(m.data).trouble, safe());
+  ws.onmessage = m => check(JSON.parse(m.data).trouble, lang);
   ws.onopen = () => { if ($("note").dataset.lost) { delete $("note").dataset.lost; note(); } };
   ws.onclose = () => {
     if (cam !== mine || mine.watch !== ws) return;
@@ -590,7 +591,7 @@ function thinking() {
 }
 
 const withVoice = (address, language) => `${address}?${new URLSearchParams({ voice: pickedVoice(info, language) })}`;
-const sayFixed = key => { const l = line(key, safe()); bubble("coach", l.text, "", safe()); return sayLine(withVoice(l.url, safe()), l.text, safe(), true); };
+const sayFixed = key => { const l = line(key, lang); bubble("coach", l.text, "", l.language); return sayLine(withVoice(l.url, l.language), l.text, l.language, true); };
 
 async function afterSet(spoken) {
   const mine = cam, turn = run;
@@ -702,8 +703,8 @@ function showPlan() {
   box.append(make("strong", "Your plan"), list, make("button", "Remove it", { onclick: () => { myPlan = null; store.set("my plan", "null"); showPlan(); } }));
 }
 
-const START = /^\W*(?:(?:ok(?:ay)?|let'?s|haan|chalo|yes)\W+)?(?:start|begin|go|next set|ready|shuru)(?:\s+(?:the\s+)?(?:next\s+)?(?:set|karo|karte hain))?\W*$|^\s*(?:चलो\s+)?(?:स्टार्ट|शुरू|अगला सेट)(?:\s+(?:करो|करते हैं))?[\s।.!]*$/i;
-const YES = /\b(?:yes|yeah|yep|please|haa?n|ok(?:ay)?|sure)\b|हाँ|हां/i;
+const START = /^\W*(?:(?:ok(?:ay)?|let'?s|haan|chalo|yes)\W+)?(?:start|begin|go|next set|ready|shuru)(?:\s+(?:the\s+)?(?:next\s+)?(?:set|karo|karte hain))?\W*$|^\s*(?:चलो\s+)?(?:स्टार्ट|शुरू|अगला सेट)(?:\s+(?:करो|करते हैं|कर|करा|करूया))?[\s।.!]*$|^\W*(?:স্টার্ট|শুরু|સ્ટાર્ટ|શરૂ|ಸ್ಟಾರ್ಟ್|ಶುರು|സ്റ്റാർട്ട്|തുടങ്ങാം|ଷ୍ଟାର୍ଟ|ଆରମ୍ଭ|ਸਟਾਰਟ|ਸ਼ੁਰੂ|ஸ்டார்ட்|ஆரம்பிக்கலாம்|స్టార్ట్|మొదలుపెట్టండి|మొదలు)\S*(?:\s+\S+)?\W*$/i;
+const YES = /\b(?:yes|yeah|yep|please|haa?n|ok(?:ay)?|sure)\b|हाँ|हां|होय|হ্যাঁ|હા(?![\u0a80-\u0aff])|ಹೌದು|അതെ|ହଁ|ਹਾਂ|ஆமா|అవును/i;
 
 async function heard(text, said, aloud) {
   bubble("me", text);
@@ -743,6 +744,7 @@ async function replied(answer, aloud) {
   $("hearing").textContent = "Tap the button when you want to talk.";
   if (!aloud && !cam) return;
   await sayLine(withVoice(answer.sound, answer.language), answer.reply, answer.language);
+  if (answer.also_sound && !active()) await sayLine(withVoice(answer.also_sound, answer.also_language), answer.also, answer.also_language);
 }
 
 /* The week so far, counted by the server from the sets kept in this browser. */
@@ -838,7 +840,7 @@ async function ask(text) {
   wake();
   try { await heard(text, null, false); } catch (x) { $("hearing").textContent = x.message || "That didn't work. Try again."; $("typed").value ||= text; }
 }
-for (const b of $("starters").children) b.onclick = () => ask(b.textContent);
+const suggestions = () => $("starters").replaceChildren(...STARTERS[lang].map(text => Object.assign(document.createElement("button"), { type: "button", textContent: text, lang: lang.slice(0, 2), onclick: () => ask(text) })));
 $("log").onclick = logSet;
 $("checkin").onclick = checkIn;
 $("planFile").onchange = e => { readPlan(e.target.files[0]); e.target.value = ""; };
@@ -920,9 +922,9 @@ $("level").replaceChildren(...Object.entries(info.levels).map(([key, name]) => n
 $("level").value = store.get("level") in info.levels ? store.get("level") : "strict";
 $("level").onchange = async () => { store.set("level", $("level").value); if (!$("go").hidden) note(await loadVoice()); };
 if (store.get("who") in info.people) coach = store.get("who");
-const meet = () => { speakAs(who()); $("who").textContent = coach === "coach" ? "the coach" : who().name; };
+const meet = () => { speakAs(who()); suggestions(); $("whomFace").innerHTML = face(coach); $("whomName").textContent = who().name; $("whomTongue").textContent = `Speaks ${info.languages[lang]}`; $("who").textContent = coach === "coach" ? "the coach" : who().name; };
 async function pickCoach(id) { coach = id; store.set("who", id); meet(); if (!$("go").hidden) note(await loadVoice()); }
-$("who").onclick = () => tools.open("coach");
+$("who").onclick = $("whomChange").onclick = () => { tools.open("coach"); $("tool-coach").scrollIntoView({ block: "nearest" }); };
 $("target").value = store.get("target") || 8;
 $("target").onchange = () => { $("target").value = target(); store.set("target", target()); if (!reps.length) rack(); };
 $("weight").value = store.get(`weight ${lift}`) || "";

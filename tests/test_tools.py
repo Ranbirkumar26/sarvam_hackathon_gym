@@ -57,10 +57,14 @@ def test_the_food_table_adds_up(name):
     assert serving and abs(4 * protein + 4 * carbs + 9 * fat - kcal) <= max(12, .15 * kcal)
 
 
+def test_fibre_is_part_of_the_carbs():
+    assert set(meal.FIBRE) <= set(meal.TABLE) and all(v <= meal.TABLE[k][3] for k, v in meal.FIBRE.items())
+
+
 def test_a_meal_in_words_uses_the_table_not_the_models_numbers(sarvam, page):
     sarvam.say[CHAT] = chat({"items": [food("roti", 2, kcal=9000, protein=500), food("dal"), food("dahi")]})
     got = page.post("/api/meal?eats=veg&coach=hi-IN", json={"text": "2 roti, dal aur dahi"}).json()
-    assert got["total"] == {"kcal": 475, "protein": 20, "carbs": 68, "fat": 12}
+    assert got["total"] == {"kcal": 475, "protein": 20, "carbs": 68, "fat": 12, "fibre": 12}
     assert [i["guess"] for i in got["items"]] == [False] * 3
     assert got["language"] == "hi-IN" and "20" in got["tip"] and "पनीर" in got["tip"]
     assert re.fullmatch(r"said/[\w-]+\.wav", got["sound"])

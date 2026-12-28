@@ -127,6 +127,7 @@ h1:not(:lang(en)) { line-height: 1.25; font-size: clamp(2rem, 3.6vw, 3.5rem); }
 #chat .red, #chat .sos, #chat .care { background: var(--red); color: #fff; } #chat .doctor { background: var(--yellow); }
 #chat .act { margin-top: .5rem; display: block; background: #fff; color: var(--ink); border: 0; border-radius: 4px; padding: .4rem .8rem; font-weight: 600; cursor: pointer; }
 #chat li p { margin: .4rem 0 0; }
+.whom { display: flex; align-items: center; gap: .75rem; margin-bottom: .75rem; } .whom svg { display: block; width: 3rem; border-radius: 50%; background: var(--chalk); } .whom p { flex: 1; min-width: 0; line-height: 1.25; } .whom strong { display: block; font: 700 1.375rem/1.1 Khand, sans-serif; } .whom small { color: var(--soft); font-family: Hind, system-ui, sans-serif; } .whom .tool { flex: none; }
 .talkbar { display: flex; flex-wrap: wrap; gap: .5rem; margin: .75rem 0 .5rem; }
 .mic { flex: 1 0 100%; background: var(--ink); color: #fff; border: 0; border-radius: 4px; font: 700 1.5rem/1 Khand, sans-serif; padding: .85rem 1.1rem .65rem; cursor: pointer; } .mic:hover { background: #2b3d49; }
 .mic.on, .mic.on:hover { background: var(--red); }
@@ -201,6 +202,10 @@ footer { background: var(--ink); color: #c3ced5; padding: 1.25rem var(--edge); d
 .rows strong { font-weight: 600; flex: 1; } .rows small { color: var(--soft); font-weight: 400; }
 .amount { display: flex; align-items: center; gap: .5rem; } .amount span { min-width: 8.5rem; text-align: center; color: var(--soft); } .amount + span { min-width: 4rem; text-align: right; font-weight: 600; }
 .amount button { width: 2.5rem; height: 2.5rem; background: var(--sheet); border: 1px solid var(--line); border-radius: 4px; cursor: pointer; }
+.nutrients { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: .5rem; margin: .5rem 0 .75rem; } .nutrients li { flex: 1 1 6.5rem; max-width: 11rem; background: var(--sheet); border-top: 5px solid var(--ink); padding: .4rem .75rem .35rem; } .nutrients span { display: block; color: var(--soft); } .nutrients strong { font: 700 1.625rem/1.1 Khand, sans-serif; }
+.nutrients .protein { border-color: var(--green); } .nutrients .carbs { border-color: var(--yellow); } .nutrients .fat { border-color: var(--red); } .nutrients .fibre { border-color: var(--blue); }
+.split { display: flex; gap: 3px; height: 1rem; max-width: 46rem; } .split i { flex: 0 0 0; min-width: 2px; border-radius: 3px; } .split .protein { background: var(--green); } .split .carbs { background: var(--yellow); } .split .fat { background: var(--red); } #mealBox .fine { margin-top: .35rem; }
+#mealBox .rows strong small { display: block; }
 .big { margin-top: .9rem; } .big strong { font: 700 3.25rem/1 Khand, sans-serif; color: var(--green); }
 #mealTip { font-weight: 600; } #sessionBox h3, #bestBox h2 { font: 700 1.75rem/1.1 Khand, sans-serif; margin-top: .9rem; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin: 1rem 0 .5rem; text-align: center; } .pair b { display: block; font: 700 1.75rem/1.1 Khand, sans-serif; } .yes b { color: var(--green); } .no b { color: var(--red); }
@@ -285,7 +290,7 @@ body.big .hud { display: block; position: absolute; inset: 0; z-index: 1; pointe
   .name { font-size: 1.75rem; padding: .7rem 0 .45rem; }
   .pages { order: 3; flex-basis: 100%; } .pages a { border-top: 0; }
   .stage { padding-top: .6rem; gap: .7rem .5rem; }
-  .lifts { gap: 0 1.1rem; } .lifts label { font-size: 1.7rem; } .order { font-size: 1.0625rem; }
+  .lifts { gap: 0 .9rem; } .lifts label { font-size: 1.6rem; } .order { font-size: 1.0625rem; }
   .screen { min-height: 20rem; } .drop { grid-template-columns: minmax(0, 1fr); align-content: center; gap: .75rem; padding: .75rem; } .choose { justify-items: center; text-align: center; gap: .35rem; } .lifter { height: 9.5rem; }
   .steel { height: 4.5rem; } #plates i { font-size: 1.375rem; }
   .tour { bottom: calc(4.5rem + env(safe-area-inset-bottom)); } .tour.up { top: .75rem; bottom: auto; }

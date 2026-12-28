@@ -164,21 +164,32 @@ function showMeal() {
   box.hidden = !meal;
   if (!meal) return;
   const big = make("p", "", { className: "big" });
-  const count = () => { big.replaceChildren(make("strong", `${sum("protein")} g`), ` protein. ${sum("kcal")} kcal, ${sum("carbs")} g carbs, ${sum("fat")} g fat.`); };
+  const whole = make("ul", "", { className: "nutrients" }), split = make("div", "", { className: "split" }), key = make("p", "", { className: "fine" });
+  const count = () => {
+    big.replaceChildren(make("strong", `${sum("protein")} g`), " protein in this meal");
+    whole.replaceChildren(...[["kcal", "Energy", " kcal"], ["protein", "Protein", " g"], ["carbs", "Carbs", " g"], ["fat", "Fat", " g"], ["fibre", "Fibre", " g"]].map(([k, name, unit]) => { const li = make("li", "", { className: k }); li.append(make("span", name), make("strong", `${sum(k)}${unit}`)); return li; }));
+    const from = { protein: sum("protein") * 4, carbs: sum("carbs") * 4, fat: sum("fat") * 9 }, energy = from.protein + from.carbs + from.fat;      // kcal in a gram of each
+    split.hidden = key.hidden = !energy;
+    const share = Object.entries(from).map(([k, v]) => [k, Math.round(v / (energy || 1) * 100)]);
+    if (energy) { const most = share.reduce((a, b) => b[1] > a[1] ? b : a); most[1] += 100 - share.reduce((n, s) => n + s[1], 0); }      // rounding must not make it 101%
+    split.replaceChildren(...share.map(([k, n]) => { const part = make("i", "", { className: k }); part.style.flexGrow = n; return part; }));
+    key.textContent = `Where the energy comes from: ${share.map(([k, n]) => `${n}% ${k}`).join(", ")}.`;
+  };
   const list = make("ul", "", { className: "rows" });
   for (const i of meal.items) {
-    const li = make("li"), much = make("span"), grams = make("span");
-    const say = () => { much.textContent = served(i); grams.textContent = `${Math.round(i.protein * i.amount * 10) / 10} g`; };
+    const li = make("li"), much = make("span"), grams = make("span"), rest = make("small");
+    const say = () => { much.textContent = served(i); grams.textContent = `${Math.round(i.protein * i.amount * 10) / 10} g`; const of = k => Math.round(i[k] * i.amount); rest.textContent = `${of("kcal")} kcal, ${of("carbs")} g carbs, ${of("fat")} g fat, ${of("fibre")} g fibre`; };
     const change = by => { i.amount = Math.max(0, Math.round((i.amount + by) * 2) / 2); say(); count(); $("mealTip").hidden = true; };
     const button = (text, by, what) => { const b = make("button", text, { type: "button", onclick: () => change(by) }); b.setAttribute("aria-label", `${what} ${i.name}`); return b; };
     say();
     const name = make("strong", i.name[0].toUpperCase() + i.name.slice(1)); if (i.guess) name.append(make("small", " AI's guess"));
     const amount = make("span", "", { className: "amount" }); amount.append(button("−", -.5, "Less"), much, button("+", .5, "More"));
-    li.append(name, amount, grams); list.append(li);
+    name.append(rest); li.append(name, amount, grams); list.append(li);
   }
   count();
   const tip = make("p", meal.tip, { id: "mealTip", lang: meal.language.slice(0, 2) });
-  box.replaceChildren(big, tip, list, make("small", "Typical home servings. A real plate can be 20% more or less. Use − and + to match yours."));
+  split.setAttribute("aria-hidden", "true");
+  box.replaceChildren(big, whole, split, key, tip, make("h3", "Each food, with its protein"), list, make("small", "Typical home servings. A real plate can be 20% more or less. Use − and + to match yours."));
 }
 
 /* Progress. */

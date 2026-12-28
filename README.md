@@ -13,7 +13,7 @@ A gym coach that talks between reps. Upload a video of your set and press play. 
 Press **Use the camera** and put the phone or laptop where it can see your whole body. It works in a phone's browser too, on a secure (https) page.
 
 - **Every rep is called live**, with the same coach as for videos. The set ends by itself when you stop.
-- **Between sets it listens.** It asks how hard the set felt, answers questions about the set from what it measured, and helps with training, food and recovery, in English, Hindi, a mix, or any language the coach speaks. It refuses other topics. Saaras hears, Sarvam 105B answers, Bulbul speaks.
+- **Between sets it listens.** It asks how hard the set felt, answers questions about the set from what it measured, and helps with training, food and recovery, in all 11 languages, in their own letters or in English ones. It answers in the script you write in, or in the language the coach is set to. Chest pain, a call for help and "I'm okay" are recognised in every language by fixed rules, without waiting for a translation. It refuses other topics, but not a hello. Saaras hears, Sarvam 105B answers, Bulbul speaks.
 - **It watches for trouble** the whole time the camera is on: stuck under the weight for 6 seconds, a sudden fall, lying still, or dropping out of view. It asks "Are you okay?" and counts down from 10. A clear yes stops it. Anything else sounds a siren and messages your contact.
 
 | You mention | What happens |
@@ -26,7 +26,7 @@ Press **Use the camera** and put the phone or laptop where it can see your whole
 ## Before and after the set
 
 - **Plan today.** Say "20 minutes, legs and shoulders" or "aaj vrat hai, halka workout". Sarvam 105B works out what you asked for. Fixed rules then choose the sets from the lifts the camera can coach and your own last weights (`live/session.py`). Rest is timed, and each set is loaded for you.
-- **Check a meal.** Say it, type it or photograph it. A model only names the foods and servings. The protein and calories come from a table of 91 common Indian foods (`live/meal.py`), so the same plate always gives the same answer. The table holds typical values, so a real plate can easily be 20% off. A food that isn't in the table is marked as the AI's guess.
+- **Check a meal.** Say it, type it or photograph it. A model only names the foods and servings. Calories, protein, carbs, fat and fibre, for each food and the whole meal, come from a table of 91 common Indian foods (`live/meal.py`), so the same plate always gives the same answer. The table holds typical values, so a real plate can easily be 20% off. A food that isn't in the table is marked as the AI's guess.
 - **Show me how.** The same rep done right and wrong, side by side in 3D, for the nine mistakes the camera looks for most. After a set, one button opens the mistake you made.
 - **Progress.** Days this week, weeks in a row on target, your best sets, and a picture of any set to share, with a green or red plate for every rep. It all stays in your browser.
 - **Learn the lift.** Setup, steps, breathing and muscles for each exercise. Tap a step and both 3D figures hold that moment.

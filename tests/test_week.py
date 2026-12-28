@@ -159,15 +159,24 @@ def test_a_tamil_question_is_answered_and_spoken_in_tamil(sarvam):  # noqa: F811
 
 
 def test_chest_pain_in_tamil_gets_the_fixed_line_with_a_translation_under_it(sarvam):  # noqa: F811
-    sarvam.say["/translate"] = [{"translated_text": "I have chest pain"}, {"translated_text": "தமிழ்"}]
+    sarvam.say["/translate"] = [{"translated_text": "தமிழ்"}]
     r = TestClient(server.app).post("/api/talk", json={"text": "எனக்கு நெஞ்சு வலி"}).json()
     assert r["level"] == "red" and r["reply"] == safety.FIXED["red"]["en-IN"] and r["also"] == "தமிழ்" and r["sound"] == "safety/en-IN/red.wav"
 
 
 def test_a_failed_translation_never_reaches_the_model_unread(sarvam):  # noqa: F811
     sarvam.say["/translate"] = 400
-    assert TestClient(server.app).post("/api/talk", json={"text": "எனக்கு நெஞ்சு வலி"}).status_code == 502
+    assert TestClient(server.app).post("/api/talk", json={"text": "எவ்வளவு புரதம்?"}).status_code == 502
     assert all(a.url.path == "/translate" for a in sarvam.asked)
+    r = TestClient(server.app).post("/api/talk", json={"text": "எனக்கு நெஞ்சு வலி"}).json()      # but danger is never lost with it
+    assert r["level"] == "red" and "112" in r["reply"] and "also" not in r
+
+
+def test_the_coach_answers_in_the_language_it_is_set_to(sarvam):  # noqa: F811
+    sarvam.say |= {"/translate": [{"translated_text": "பருப்பு."}], "/v2/systemone": odds(.01, .01), "/v2/chat/completions": chat("Eat dal.")[0] if isinstance(chat("Eat dal."), list) else chat("Eat dal.")}
+    r = TestClient(server.app).post("/api/talk", json={"text": "what should I eat?", "coach": "ta-IN"}).json()
+    assert r["reply"] == "பருப்பு." and r["language"] == "ta-IN"
+    assert [a.url.path for a in sarvam.asked].count("/translate") == 1          # English needs no translating on the way in
 
 
 # Dubbing, by Content Studio

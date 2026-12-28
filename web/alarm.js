@@ -14,7 +14,8 @@ export const store = { get: k => { try { return localStorage.getItem(k) || ""; }
 
 export function setUp(lines, getEars, cleared) { safety = lines; ears = getEars; onClear = cleared; }
 export const active = () => state !== null;
-export const line = (key, language) => ({ url: `safety/${language}/${key}.wav`, text: safety[key][language] });
+/* In the language asked for, or in English where that line exists only in English and Hindi. */
+export const line = (key, wanted) => { const language = safety[key][wanted] ? wanted : "en-IN"; return { url: `safety/${language}/${key}.wav`, text: safety[key][language], language }; };
 /* Fetched when the camera starts, so they play at once even if the network has gone. */
 export const prepare = language => Promise.allSettled(["okay_check", "okay_good", "alarm"].map(k => fetchLine(line(k, language).url)));
 
@@ -35,7 +36,7 @@ export async function check(reason, language) {
   show("Are you okay?", `${WHAT[reason]} Say yes, or tap the button. Otherwise I'll sound the alarm.`, me.left, false);
   $("alarmOkay").focus();
   const ask = line("okay_check", language);
-  const asked = sayLine(ask.url, ask.text, language, true);
+  const asked = sayLine(ask.url, ask.text, ask.language, true);
   await Promise.race([asked, new Promise(r => setTimeout(r, 4500))]);
   if (state !== me || me.siren) return;
   me.timer = setInterval(() => {
@@ -66,7 +67,7 @@ export async function ring(reason) {
   show("Getting help", WHAT[me.reason], "", true);
   $("alarmOkay").focus();
   const call = line("alarm", me.language);
-  const shout = async () => { me.siren.quieter(true); await sayLine(call.url, call.text, me.language, true); if (state === me) me.siren.quieter(false); };
+  const shout = async () => { me.siren.quieter(true); await sayLine(call.url, call.text, call.language, true); if (state === me) me.siren.quieter(false); };
   setTimeout(() => state === me && shout(), 1500);
   me.talker = setInterval(shout, 9000);
   $("alarmSent").textContent = "Telling your contact…";
@@ -83,7 +84,7 @@ export function okay() {
   $("alarm").hidden = true; $("alarmSent").textContent = "";
   if (me.told) tell("safe");
   const good = line("okay_good", me.language);
-  sayLine(good.url, good.text, me.language, true).then(onClear);
+  sayLine(good.url, good.text, good.language, true).then(onClear);
 }
 
 /* Tries again when the network drops. The key tells the server that it is the same emergency, so only one message goes out. */

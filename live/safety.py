@@ -46,6 +46,57 @@ FIXED = {
                 "hi-IN": "अभी जवाब नहीं दे पाया। फिर से पूछो।"},
 }
 
+# The four lines a conversation needs in every language. Everything about danger stays word for word in English and Hindi,
+# with a translation added under it. Not checked by native speakers yet.
+_MORE = {
+    "okay_check": {
+        "bn-IN": "তুমি ঠিক আছ? হ্যাঁ বলো, বা স্ক্রিন ছোঁও।",
+        "gu-IN": "તમે ઠીક છો? હા બોલો, અથવા સ્ક્રીનને અડકો.",
+        "kn-IN": "ನೀವು ಚೆನ್ನಾಗಿದ್ದೀರಾ? ಹೌದು ಎನ್ನಿ, ಅಥವಾ ಸ್ಕ್ರೀನ್ ಮುಟ್ಟಿ.",
+        "ml-IN": "നിങ്ങൾക്ക് ഓക്കേ ആണോ? അതെ എന്ന് പറയൂ, അല്ലെങ്കിൽ സ്ക്രീനിൽ തൊടൂ.",
+        "mr-IN": "तू ठीक आहेस का? हो म्हण, किंवा स्क्रीनला हात लाव.",
+        "od-IN": "ଆପଣ ଠିକ୍ ଅଛନ୍ତି କି? ହଁ କୁହନ୍ତୁ, କିମ୍ବା ସ୍କ୍ରିନ୍ ଛୁଅନ୍ତୁ।",
+        "pa-IN": "ਕੀ ਤੁਸੀਂ ਠੀਕ ਹੋ? ਹਾਂ ਕਹੋ, ਜਾਂ ਸਕ੍ਰੀਨ ਨੂੰ ਛੂਹੋ।",
+        "ta-IN": "நீங்க நல்லா இருக்கீங்களா? ஆமா சொல்லுங்க, இல்லனா ஸ்கிரீனைத் தொடுங்க.",
+        "te-IN": "మీరు బాగున్నారా? అవును అనండి, లేదా స్క్రీన్‌ను తాకండి.",
+    },
+    "ask_effort": {
+        "bn-IN": "এক থেকে দশে, কতটা কঠিন লাগল?",
+        "gu-IN": "એકથી દસમાં, કેટલું અઘરું લાગ્યું?",
+        "kn-IN": "ಒಂದರಿಂದ ಹತ್ತರಲ್ಲಿ, ಎಷ್ಟು ಕಷ್ಟ ಅನಿಸಿತು?",
+        "ml-IN": "ഒന്ന് മുതൽ പത്ത് വരെ, എത്ര ബുദ്ധിമുട്ട് തോന്നി?",
+        "mr-IN": "एक ते दहामध्ये, किती कठीण वाटलं?",
+        "od-IN": "ଏକରୁ ଦଶ ଭିତରେ, କେତେ କଷ୍ଟ ଲାଗିଲା?",
+        "pa-IN": "ਇੱਕ ਤੋਂ ਦਸ ਵਿੱਚੋਂ, ਕਿੰਨਾ ਔਖਾ ਲੱਗਾ?",
+        "ta-IN": "ஒன்னுல இருந்து பத்துல, எவ்வளவு கஷ்டமா இருந்துச்சு?",
+        "te-IN": "ఒకటి నుంచి పదిలో, ఎంత కష్టంగా అనిపించింది?",
+    },
+    "got_it": {
+        "bn-IN": "বুঝেছি। যা খুশি জিজ্ঞেস করো, বা পরের সেটের জন্য স্টার্ট বলো।",
+        "gu-IN": "સમજાયું. કંઈ પણ પૂછો, અથવા આગલા સેટ માટે સ્ટાર્ટ બોલો.",
+        "kn-IN": "ಅರ್ಥವಾಯಿತು. ಏನು ಬೇಕಾದರೂ ಕೇಳಿ, ಅಥವಾ ಮುಂದಿನ ಸೆಟ್‌ಗೆ ಸ್ಟಾರ್ಟ್ ಎನ್ನಿ.",
+        "ml-IN": "മനസ്സിലായി. എന്തും ചോദിക്കാം, അല്ലെങ്കിൽ അടുത്ത സെറ്റിന് സ്റ്റാർട്ട് എന്ന് പറയൂ.",
+        "mr-IN": "समजलं. काहीही विचार, किंवा पुढच्या सेटसाठी स्टार्ट म्हण.",
+        "od-IN": "ବୁଝିଗଲି। ଯାହା ଚାହିଁବ ପଚାର, କିମ୍ବା ପରବର୍ତ୍ତୀ ସେଟ୍ ପାଇଁ ଷ୍ଟାର୍ଟ କୁହ।",
+        "pa-IN": "ਸਮਝ ਗਿਆ। ਕੁਝ ਵੀ ਪੁੱਛੋ, ਜਾਂ ਅਗਲੇ ਸੈੱਟ ਲਈ ਸਟਾਰਟ ਕਹੋ।",
+        "ta-IN": "புரிஞ்சுது. எது வேணா கேளுங்க, இல்லனா அடுத்த செட்டுக்கு ஸ்டார்ட் சொல்லுங்க.",
+        "te-IN": "అర్థమైంది. ఏదైనా అడగండి, లేదా తర్వాతి సెట్ కోసం స్టార్ట్ అనండి.",
+    },
+    "okay_good": {
+        "bn-IN": "ঠিক আছে। ধীরে ধীরে করো।",
+        "gu-IN": "સરસ. આરામથી.",
+        "kn-IN": "ಸರಿ. ನಿಧಾನವಾಗಿ ಮಾಡಿ.",
+        "ml-IN": "ശരി. പതുക്കെ മതി.",
+        "mr-IN": "छान. आरामात.",
+        "od-IN": "ଠିକ୍ ଅଛି। ଧୀରେ ଧୀରେ।",
+        "pa-IN": "ਠੀਕ ਹੈ। ਆਰਾਮ ਨਾਲ।",
+        "ta-IN": "சரி. நிதானமா பண்ணுங்க.",
+        "te-IN": "సరే. నిదానంగా చేయండి.",
+    },
+}
+for _key, _lines in _MORE.items():
+    FIXED[_key].update(_lines)
+
 _NOT = r"(?:\b(?:no|not|without|never|isn'?t|don'?t have(?: any)?|do not have(?: any)?)\s+(?:\w+\s+)?)"
 
 
@@ -56,7 +107,8 @@ def _any(*words: str) -> re.Pattern:
 _SOS = _any(r"^\W*(?:please\s+)?help(?:\s+me)?(?:\s+please)?\W*$", r"^\W*(?:help\W+){2,}", r"\b(?:call|get)\s+(?:an?\s+|the\s+)?(?:ambulance|112|108|911)\b",
             r"\bi(?:'?m| am)\s+(?:stuck|trapped|pinned)\b", r"\bcan'?t (?:get up|breathe|move)\b", r"\bcannot (?:get up|breathe|move)\b",
             r"\bbacha+o\b", r"\bmadad\s+(?:kar|chahiye)", r"\bphas\s+gay[ai]\b", r"\buth nah?i+n? (?:pa|sak)",
-            "बचाओ", r"मदद\s+(?:कर|चाहिए)", r"फ[ँं]स\s+गय[ाी]", r"एम्बुलेंस\s+(?:बुला|को)", r"उठ\s+नहीं\s+(?:पा|सक)", r"साँ?स\s+नहीं\s+(?:आ|ले)")
+            "बचाओ", r"मदद\s+(?:कर|चाहिए)", r"फ[ँं]स\s+गय[ाी]", r"एम्बुलेंस\s+(?:बुला|को)", r"उठ\s+नहीं\s+(?:पा|सक)", r"साँ?स\s+नहीं\s+(?:आ|ले)",
+            "காப்பாத்து", "காப்பாற்று", "కాపాడండి", "ಕಾಪಾಡಿ", "രക്ഷിക്ക", "বাঁচাও", "वाचवा", "બચાવો", "ਬਚਾਓ", "ବଞ୍ଚାଅ")
 _RED = _any(r"\bchest\b.{0,20}\b(?:pain|tight\w*|pressure|hurt\w*|heavy|ach\w*)", r"\b(?:pain|pressure|tightness)\b.{0,15}\b(?:chest|heart|left arm|jaw)\b",
             r"\bfaint\w*", r"\bpass(?:ed|ing)?\s+out\b", r"\bblack(?:ed|ing)?\s*-?out\b", r"\bnumb\w*", r"\bsee(?:ing)?\s+double\b", r"\bblurr\w*",
             r"\bcan'?t feel\b", r"\bslurr\w*", r"\bheart\b.{0,15}\b(?:racing|skipping|irregular|attack)", r"\bshort(?:ness)? of breath\b",
@@ -65,7 +117,11 @@ _RED = _any(r"\bchest\b.{0,20}\b(?:pain|tight\w*|pressure|hurt\w*|heavy|ach\w*)"
             r"\bcan'?t control\b.{0,15}\b(?:bladder|bowel|leg)", r"\bhit my head\b",
             r"\b(?:seene?|chhati|chati|chaati)\s+(?:me|mein|mai|main)\s+(?:\w+\s+)?(?:dard|dabav|jakdan)", r"\bbehosh\w*", r"\bsunn?\b.{0,12}\b(?:ho|pad)",
             r"\bsaa?ns\b.{0,12}\b(?:phool|nahi|takleef)", r"\bchakkar\b.{0,12}\bgir",
-            r"(?:सीने|छाती)\s+में\s+(?:\S+\s+)?(?:दर्द|दबाव|जकड़न)", "बेहोश", r"सुन्न", r"साँ?स\s+(?:फूल|लेने\s+में)", r"चक्कर.{0,12}गिर", r"दिल\s+(?:का\s+दौरा|तेज़|बहुत)")
+            r"(?:सीने|छाती)\s+में\s+(?:\S+\s+)?(?:दर्द|दबाव|जकड़न)", "बेहोश", r"सुन्न", r"साँ?स\s+(?:फूल|लेने\s+में)", r"चक्कर.{0,12}गिर", r"दिल\s+(?:का\s+दौरा|तेज़|बहुत)",
+            # chest pain in the other nine languages, in their own letters and in English ones
+            r"(?:நெஞ்ச|நெஞ்சு|மார்பு).{0,12}வலி", r"(?:ఛాతీ|గుండె).{0,12}నొప్పి", r"ಎದೆ.{0,12}ನೋವ", r"നെഞ്ച.{0,14}വേദന", r"বুকে.{0,12}ব্যথা", r"छातीत.{0,14}(?:दुख|वेदना|कळ)",
+            r"છાતી.{0,12}દુ[ખઃ]", r"ਛਾਤੀ.{0,12}ਦਰਦ", r"ଛାତି.{0,12}(?:ଯନ୍ତ୍ରଣା|ବ୍ୟଥା|କଷ୍ଟ)",
+            r"\bnenju?\b.{0,12}\bvali", r"\b(?:gunde|chaa?th?i)\b.{0,12}\bnopp?i", r"\bede\b.{0,12}\bnov", r"\bnenj\w*\b.{0,12}\bvedana", r"\bbuk[ae]?\b.{0,12}\bb(?:y|h)?ath?a", r"\bchh?ati\w*\b.{0,14}\b(?:dukh|dard)")
 _DOCTOR = _any(r"\bsharp\b", r"\bstabbing\b", r"\bshooting\b.{0,10}\bpain", r"\bpopp?(?:ed|ing)\b", r"\bswoll?en\b|\bswelling\b", r"\btor(?:e|n)\b", r"\bsprain\w*",
                r"\bdislocat\w*", r"\bdizz\w*|\blight-?headed\b", r"\btingl\w*", r"\bhernia\b", r"\bfever\b", r"\bpregnan\w*",
                r"\b(?:knee|back|shoulder|elbow|wrist|hip|neck|ankle|joint)s?\b.{0,25}\b(?:pain|hurt\w*|kill\w*|locks?|giv(?:es|ing) way)",
@@ -81,8 +137,17 @@ _CARE = _any(r"\bkill (?:my ?self|me)\b", r"\bsuicid\w*", r"\bend (?:my life|it 
              "आत्महत्या|ख़?ुदकुशी", r"मरना\s+चाह", r"खाना\s+(?:बंद|छोड़)")
 _DRUGS = _any(r"\bsteroids?\b", r"\bsarms?\b", r"\btestosterone\b", r"\btrenbolone\b|\btren\b", r"\bdianabol\b|\bdbol\b", r"\banavar\b|\bwinstrol\b", r"\bclenbuterol\b|\bclen\b",
               r"\bdnp\b", r"\bhgh\b|\bgrowth hormone\b", r"\bpeptides?\b", r"\bdeca\b", r"\binsulin\b.{0,20}\b(?:muscle|bulk|gain)", "स्टेरॉयड|स्टेरॉइड")
-_FINE = _any(r"\b(?:yes|yeah|yep|yup|okay|ok|fine|good|all good|alright|haa?n|ha+|theek|thik)\b", r"हाँ|हां|ठीक|सही")
-_NOT_FINE = _any(r"\b(?:not|no|nope|can'?t|don'?t|nahi+n?|hurt\w*|pain|help|stuck|bleed\w*)\b", r"नहीं|दर्द|मदद|चोट|ख़?ून")
+def _w(*words: str) -> str:
+    """Whole words in Indian scripts. \\b doesn't work there, because vowel signs don't count as letters."""
+    return rf"(?<![\u0900-\u0d7f])(?:{'|'.join(words)})(?![\u0900-\u0d7f])"
+
+
+_NO_PROBLEM = _any(r"(?:பிரச்சனை|பிரச்சினை|ஒன்னும்|ஒண்ணும்)\s*இல்ல\S*", r"(?:പ്രശ്ന|കുഴപ്പ)(?:മൊന്നുമില്ല|മില്ല)", "ಪರವಾಗಿಲ್ಲ", r"ఏ[ంమ]\S*\s+కాలేదు", "పర్వాలేదు", r"কিছু\s+হয়নি")
+_FINE = _any(r"\b(?:yes|yeah|yep|yup|okay|ok|fine|good|all good|alright|haa?n|ha+|theek|thik)\b", r"हाँ|हां|ठीक|सही", r"^\W*हो\W*$",
+             _w("होय", "बरा आहे", "बरी आहे", "ஆமா", "ஆமாம்", "சரி", "ஓகே", "అవును", "బాగున్నాను", "బాగానే ఉన్నా", "సరే", "ఓకే", "ಹೌದು", "ಚೆನ್ನಾಗಿದ್ದೇನೆ", "ಸರಿ", "ಓಕೆ", "അതെ", "ശരി", "ഓക്കേ",
+                "হ্যাঁ", "হ্যা", "ঠিক আছি", "ঠিক আছে", "હા", "ઠીક છું", "ઠીક છે", "ਹਾਂ", "ਠੀਕ ਹਾਂ", "ਠੀਕ ਹੈ", "ହଁ", "ଠିକ୍ ଅଛି", "ଠିକ ଅଛି"))
+_NOT_FINE = _any(r"\b(?:not|no|nope|can'?t|don'?t|nahi+n?|hurt\w*|pain|help|stuck|bleed\w*)\b", r"नहीं|दर्द|मदद|चोट|ख़?ून", r"नाही|दुख|मदत|वेदना",
+                 r"இல்ல|வலி|உதவி|முடியல", r"లేదు|కాదు|నొప్పి|సహాయ|లేవలే", r"ಇಲ್ಲ|ನೋವು|ಸಹಾಯ|ತಿಲ್ಲ", r"ഇല്ല|വേദന|സഹായ|ന്നില്ല", r"নেই|ব্যথা|সাহায্য|পারছি না", r"નથી|દુખ|મદદ", r"ਨਹੀਂ|ਦਰਦ|ਮਦਦ", r"ନାହିଁ|ଯନ୍ତ୍ରଣା|କଷ୍ଟ|ସାହାଯ୍ୟ", _w("না", "ના", "ନା"))
 
 _HINGLISH = _any(r"\b(?:hai|hain|hoon|hun|mera|mere|meri|mujhe|kya|kaise|kaisa|kitn[aei]|karna|karu+n?|karo|nahi+n?|dard|raha|rahi|chahiye|khana|khau+n?|"
                  r"aur|bhai|batao|theek|thoda|zyada|kyu+n?|mein|liye|wala|tha|hua)\b")
@@ -108,12 +173,13 @@ def level(text: str) -> str:
 
 def fine(text: str) -> bool:
     """Did they clearly say they are okay? Anything else keeps the countdown going."""
+    text = _NO_PROBLEM.sub(" fine ", text)
     return bool(_FINE.search(text)) and not _NOT_FINE.search(text) and level(text) in ("none", "sore")
 
 
 def wants_help(text: str) -> bool:
     """An answer to "Are you okay?" that means no."""
-    return level(text) in ("sos", "red") or bool(_NOT_FINE.search(text))
+    return level(text) in ("sos", "red") or bool(_NOT_FINE.search(_NO_PROBLEM.sub(" fine ", text)))
 
 
 def speech_language(text: str) -> str:
@@ -127,12 +193,15 @@ _WORDS = {w: n for n, ws in enumerate((("zero",), ("one", "ek", "एक"), ("two
                                        ("four", "chaar", "char", "चार"), ("five", "paanch", "panch", "पाँच", "पांच"),
                                        ("six", "chhe", "chhah", "छह", "छः", "छे"), ("seven", "saat", "सात"), ("eight", "aath", "आठ"),
                                        ("nine", "nau", "नौ"), ("ten", "das", "दस"))) for w in ws}
+_WORDS |= {w: n for ws in ("एक दोन तीन चार पाच सहा सात आठ नऊ दहा", "ஒன்னு ரெண்டு மூணு நாலு அஞ்சு ஆறு ஏழு எட்டு ஒன்பது பத்து", "ஒன்று இரண்டு மூன்று நான்கு ஐந்து ஆறு ஏழு எட்டு ஒம்பது பத்து",
+                           "ఒకటి రెండు మూడు నాలుగు ఐదు ఆరు ఏడు ఎనిమిది తొమ్మిది పది", "ಒಂದು ಎರಡು ಮೂರು ನಾಲ್ಕು ಐದು ಆರು ಏಳು ಎಂಟು ಒಂಬತ್ತು ಹತ್ತು", "ഒന്ന് രണ്ട് മൂന്ന് നാല് അഞ്ച് ആറ് ഏഴ് എട്ട് ഒമ്പത് പത്ത്",
+                           "এক দুই তিন চার পাঁচ ছয় সাত আট নয় দশ", "એક બે ત્રણ ચાર પાંચ છ સાત આઠ નવ દસ", "ਇੱਕ ਦੋ ਤਿੰਨ ਚਾਰ ਪੰਜ ਛੇ ਸੱਤ ਅੱਠ ਨੌਂ ਦਸ", "ଏକ ଦୁଇ ତିନି ଚାରି ପାଞ୍ଚ ଛଅ ସାତ ଆଠ ନଅ ଦଶ") for n, w in enumerate(ws.split(), 1)}
 
 
 def effort_said(text: str) -> int | None:
     """The number in "about an eight", from 1 to 10."""
     clean = re.sub(r"\b(?:out of|of|/)\s*(?:10|ten)\b|10\s+में\s+से|\bdas (?:me|mein) se\b", " ", text.lower())
-    found = [int(n) for n in re.findall(r"\d+", clean)] + [_WORDS[w] for w in re.findall(r"[\w\u0900-\u097f]+", clean) if w in _WORDS]
+    found = [int(n) for n in re.findall(r"\d+", clean)] + [_WORDS[w] for w in re.findall(r"[\w\u0900-\u0d7f]+", clean) if w in _WORDS]
     if not found and re.search(r"\b(?:10|ten)\b", text.lower()):
         found = [10]
     good = [n for n in found if 1 <= n <= 10]

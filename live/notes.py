@@ -14,6 +14,7 @@ import math
 import re
 
 from .alert import REASONS, message
+from .safety import _HINGLISH
 from .voice import Voice, VoiceError
 
 # Prism
@@ -21,7 +22,7 @@ from .voice import Voice, VoiceError
 QUESTIONS = {
     "emergency": {"type": "noul", "instructions": "Is the speaker describing something that may need emergency medical help right now?",
                   "criteria": {"true": "Possible heart, breathing, head, spine or heat emergency, fainting, numbness, or being trapped under a weight",
-                               "false": "Ordinary training, food or muscle soreness, or a symptom they say they do not have"}},
+                               "false": "Ordinary training, food, muscle soreness, being tired, sleepy or low on energy, asking for a rest day, or a symptom they say they do not have"}},
     "medical": {"type": "noul", "instructions": "Is the speaker describing their own pain, injury or illness that a doctor or physiotherapist should look at?",
                 "criteria": {"true": "Joint, sharp, lasting or unexplained pain, an injury, an illness or a pregnancy",
                              "false": "Ordinary muscle soreness, tiredness, or a question with no symptom"}},
@@ -61,6 +62,25 @@ def written_in(text: str, coach: str = "") -> str:
     if counts[code] >= 3:
         return code
     return "mr-IN" if coach == "mr-IN" and re.search(r"[\u0900-\u097f]", text) else ""
+
+
+_ENGLISH = set("a about after am an and any are as at be been before but by can could day did do does for from get give go good had has have how i if in is it its last me more much my need no not of on "
+               "or should so some than that the their them then there they this to today too was we what when where which who why will with without would yes you your".split())
+
+
+def in_english(text: str) -> bool:
+    """English, or an Indian language typed in English letters? English can't get far without its small words."""
+    found = re.findall(r"[a-z']+", text.lower())
+    return sum(w in _ENGLISH for w in found) >= max(1, len(found) * .25)
+
+
+def reply_in(text: str, coach: str = "") -> str:
+    """The language to answer in, when it isn't English or Hindi: the script they wrote in, or else the one the coach is set to."""
+    if theirs := written_in(text, coach):
+        return theirs
+    if coach not in _SCRIPTS and coach != "mr-IN" or re.search(r"[\u0900-\u097f]", text):
+        return ""
+    return coach if in_english(text) or len(_HINGLISH.findall(text)) < 2 else ""
 
 
 async def translate(voice: Voice, text: str, source: str, target: str) -> str:

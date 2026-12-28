@@ -45,7 +45,7 @@
 <section class="tool-box" id="tool-meal" aria-label="Check a meal" hidden>
   <form id="mealForm"><label for="ate">What did you eat?</label>
     <div class="line"><input id="ate" maxlength="300" autocomplete="off" placeholder="2 roti, dal aur dahi"><button type="button" id="mealMic" class="speak">Say it</button>
-      <label class="speak">Photo <input type="file" id="mealPhoto" accept="image/*"></label><button class="main">Count the protein</button></div></form>
+      <label class="speak">Photo <input type="file" id="mealPhoto" accept="image/*"></label><button class="main">Check this meal</button></div></form>
   <p id="mealNote" role="status"></p>
   <div id="mealBox" hidden></div>
   <small class="fine">Your photo is made smaller, sent to Sarvam to be read, and not kept. These are estimates, not medical advice.</small>
@@ -132,14 +132,15 @@
       <button id="sample" class="plain" hidden>Try the sample video</button>
     </div>
     <section class="talk" id="talk" aria-label="Talk to the coach">
+      <div class="whom"><span id="whomFace"></span><p><strong id="whomName">The coach</strong><small id="whomTongue"></small></p><button type="button" class="tool" id="whomChange" aria-controls="tool-coach">Change coach</button></div>
       <ol id="chat" aria-live="polite"></ol>
-      <div class="starters" id="starters"><button type="button">How deep should I squat?</button><button type="button">Workout ke baad kya khaun?</button><button type="button">How much protein do I need?</button></div>
+      <div class="starters" id="starters"></div>
       <div class="talkbar"><button id="mic" class="mic">Talk to the coach</button>
         <button id="log" class="tool">Log a set by voice</button>
         <label class="tool">Read my plan <input type="file" id="planFile" accept="image/jpeg,image/png,application/pdf"></label>
         <form id="type"><input id="typed" maxlength="300" autocomplete="off" aria-label="Type to the coach" placeholder="or type a question"><button>Send</button></form></div>
       <div id="planBox" hidden></div>
-      <p id="hearing" role="status">What you say is sent to Sarvam to be understood. Training, food and recovery only. Speak English, Hindi, or any language the coach speaks.</p>
+      <p id="hearing" role="status">What you say is sent to Sarvam to be understood. Ask about training, food or recovery in any of the 11 languages, or mix them.</p>
     </section>
   </section>
   <section class="bar" id="bar" aria-label="The bar">

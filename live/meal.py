@@ -42,14 +42,26 @@ TABLE = {
     "butter": ("1 teaspoon", 36, 0, 0, 4), "gulab jamun": ("1 piece", 150, 2, 23, 6), "besan ladoo": ("1 ladoo", 185, 3.5, 20, 10), "kheer": ("1 bowl", 215, 5.5, 33, 7),
     "ice cream": ("1 scoop", 135, 2.3, 16, 7),
 }
-PARTS = ("kcal", "protein", "carbs", "fat")
+# Grams of fibre in one serving. Foods that aren't here (milk, eggs, plain meat, ghee) have next to none.
+FIBRE = {
+    "roti": 3, "plain paratha": 4, "aloo paratha": 5, "puri": 1.2, "naan": 2, "bread": 0.8, "thepla": 2.5, "rice": 0.6, "pulao": 1.5,
+    "khichdi": 4, "veg biryani": 3.5, "chicken biryani": 2, "dal": 6, "sambar": 4, "rajma": 8.5, "chole": 8.5, "sprouts": 5, "soya chunks": 6.5,
+    "tofu": 1, "paneer curry": 2, "palak paneer": 3, "mixed vegetables": 4, "aloo sabzi": 3, "bhindi": 4, "saag": 4, "salad": 1.8, "raita": 0.5,
+    "egg bhurji": 0.8, "chicken curry": 1, "tandoori chicken": 0.5, "mutton curry": 1, "fish curry": 1, "fried fish": 0.5, "roasted chana": 5, "peanuts": 2.5, "almonds": 1.5,
+    "mixed nuts": 2.2, "peanut butter": 1, "sattu": 5, "poha": 2, "upma": 2, "idli": 0.8, "plain dosa": 1, "masala dosa": 3, "uttapam": 2,
+    "medu vada": 2.5, "coconut chutney": 1.7, "besan chilla": 3, "moong chilla": 3.5, "dhokla": 2, "oats": 4, "samosa": 2.5, "pakora": 2.5, "vada pav": 4,
+    "pav bhaji": 7, "veg momos": 2.5, "chicken momos": 1.5, "instant noodles": 2, "veg burger": 4, "pizza": 2, "namkeen": 2, "biscuits": 0.3, "banana": 3.1,
+    "apple": 4.4, "mango": 2.6, "papaya": 2.5, "orange": 3.1, "watermelon": 0.6, "fruit juice": 0.3, "gulab jamun": 0.3, "besan ladoo": 1.5, "kheer": 0.3,
+    "ice cream": 0.3,
+}
+PARTS = ("kcal", "protein", "carbs", "fat", "fibre")
 MOST, MAX_PHOTO, MAX_WORDS = 12, 3_000_000, 300
 ENOUGH, LOW = 25, 15          # grams of protein in one meal
 
 RULES = ("You list the foods in a meal. Reply with only this JSON: "
-         '{"items": [{"food": "...", "name": "...", "amount": 1, "kcal": 0, "protein": 0, "carbs": 0, "fat": 0}]}\n'
+         '{"items": [{"food": "...", "name": "...", "amount": 1, "kcal": 0, "protein": 0, "carbs": 0, "fat": 0, "fibre": 0}]}\n'
          '"food" is the closest entry in the list below, copied exactly, or "other" if nothing there is close. "amount" is how many of that entry\'s servings there are, '
-         'like 2 or 0.5. If they don\'t say how much, use 1. "name" is what it is in plain English. Only for "other", give your best estimate of kcal, protein, carbs and fat in grams for ONE serving, never 0; '
+         'like 2 or 0.5. If they don\'t say how much, use 1. "name" is what it is in plain English. Only for "other", give your best estimate of kcal, and of protein, carbs, fat and fibre in grams, for ONE serving, never all 0; '
          "otherwise leave them 0. Never leave out a food, even one that isn't in the list. List only food that is {seen}. If there is none, return an empty list. {rest}\nThe list, with one serving of each: ")
 _LIST = "; ".join(f"{k} ({v[0]})" for k, v in TABLE.items())
 SCHEMA = {"type": "object", "additionalProperties": False, "required": ["items"], "properties": {"items": {"type": "array", "items": {
@@ -70,9 +82,9 @@ def tidy(got: object) -> tuple[list[dict], list[str]]:
             continue
         food = str(r.get("food") or "").strip().lower()
         if known := TABLE.get(food):
-            out.append({"name": food, "serving": known[0], "amount": round(amount, 2), "guess": False, **dict(zip(PARTS, known[1:]))})
+            out.append({"name": food, "serving": known[0], "amount": round(amount, 2), "guess": False, **dict(zip(PARTS, (*known[1:], FIBRE.get(food, 0))))})
         elif name := words(r.get("name"), 40):
-            parts = {k: number(r.get(k), 0, 1500 if k == "kcal" else 150) for k in PARTS}
+            parts = {k: number(r.get(k, 0) if k == "fibre" else r.get(k), 0, 1500 if k == "kcal" else 150) for k in PARTS}
             if None not in parts.values() and parts["kcal"]:
                 out.append({"name": name.lower(), "serving": "1 serving", "amount": round(amount, 2), "guess": True, **parts})
             else:
