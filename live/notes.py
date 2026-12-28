@@ -27,7 +27,7 @@ QUESTIONS = {
                 "criteria": {"true": "Joint, sharp, lasting or unexplained pain, an injury, an illness or a pregnancy",
                              "false": "Ordinary muscle soreness, tiredness, or a question with no symptom"}},
     "gym": {"type": "noul", "instructions": "Would a gym coach be expected to talk about this with a client?",
-            "criteria": {"true": "Exercise, technique, training plans, the client's last set, food and nutrition, body weight, sleep, soreness, "
+            "criteria": {"true": "Exercise, technique, training plans, the client's last set, food and nutrition, body weight, sleep, soreness, tiredness, rest days, "
                                  "recovery, motivation, a greeting, thanks, or a short follow-up",
                          "false": "News, sport results, coding, homework, politics, films, travel, or anything else unrelated to training"}},
 }
@@ -88,7 +88,8 @@ async def translate(voice: Voice, text: str, source: str, target: str) -> str:
     try:
         body = await asyncio.wait_for(voice._post("/translate", json={
             "model": "mayura:v1", "input": text[:900], "source_language_code": source, "target_language_code": target,
-            "mode": "modern-colloquial", "numerals_format": "international"}), 10)
+            "mode": "formal" if target == "en-IN" else "modern-colloquial",      # their words exactly on the way in, everyday speech on the way out
+            "numerals_format": "international"}), 10)
         return re.sub(r"\s+", " ", str(body["translated_text"])).strip()
     except (VoiceError, KeyError, TypeError, TimeoutError):
         return ""

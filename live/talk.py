@@ -169,7 +169,7 @@ def social(text: str) -> bool:
 _TIRED = re.compile(r"\b(?:tired|exhausted|fatigued?|drained|worn out|sleepy|low on energy|low energy|no energy)\b", re.I)
 _TIRED_TALK = set("i i'm im am is it's its feel feeling felt so very too really quite a an the bit little lot completely totally just today tonight tomorrow yesterday now and or but can could should shall may do does will would "
                   "to take have get need want rest resting relax sleep slept break day days off skip workout workouts training train gym exercise my me body from after with work last night because of in on for ok okay good fine "
-                  "enough well coach sir bro please if be are you think better that this at".split())
+                  "let's let us we you you're your enough well coach sir bro please if be are you think better that this at".split())
 
 
 def only_tired(text: str) -> bool:
