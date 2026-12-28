@@ -3,6 +3,8 @@ import { Ears, understand } from "./ears.js";
 import { active, check, line, okay, outcome, prepare, ring, setUp, tell } from "./alarm.js";
 import { before, forget, remember, sets } from "./history.js";
 import * as tools from "./tools.js";
+import * as tour from "./tour.js";
+import * as big from "./big.js";
 
 const $ = id => document.getElementById(id);
 const video = $("video"), overlay = $("overlay"), pen = overlay.getContext("2d");
@@ -54,12 +56,13 @@ function call(say, why, mood = "", words = "en") {
   $("call").className = `call ${mood}${say.length > 42 ? " long" : ""}`;
   void $("call").offsetWidth; $("call").classList.add("now");   // restarts the shout
   $("ask").hidden = true; $("effort").hidden = true;
-  $("say").textContent = say; $("why").textContent = why;
+  $("say").textContent = say; $("why").textContent = why; big.words(say, mood, words);
   $("say").lang = $("why").lang = words;
 }
 
-const who = () => info.people[$("who").value];
-const own = key => who().own.includes(key) ? `${$("who").value}.${key}` : key;
+let coach = "coach";
+const who = () => info.people[coach];
+const own = key => who().own.includes(key) ? `${coach}.${key}` : key;
 
 /* Every line this set can need is fetched before it starts, so speaking is instant. */
 async function loadVoice() {
@@ -172,7 +175,7 @@ function reset() {
   closeCamera();
   video.removeAttribute("src"); video.load();
   video.hidden = overlay.hidden = $("go").hidden = $("controls").hidden = true;
-  $("setBtn").hidden = $("flip").hidden = $("sos").hidden = true;
+  $("setBtn").hidden = $("flip").hidden = $("sos").hidden = true; big.leave();
   $("pause").hidden = $("again").hidden = $("progress").hidden = false; $("other").textContent = "Other video";
   $("drop").hidden = false; $("pick").textContent = LIFTS[lift].pick; $("sample").hidden = !info.sample || lift !== "squat"; $("file").value = "";
   reps = []; $("reps").replaceChildren(); $("checks").replaceChildren(); $("after").replaceChildren(); viewShown = ""; gauge(null);
@@ -191,7 +194,7 @@ function stop(keepTalking = false) {
 async function start() {
   stop();
   const mine = run;
-  tools.close(); $("after").replaceChildren();
+  tour.end(); tools.close(); $("after").replaceChildren(); big.count(0, target()); big.rest("");
   reps = []; ended = false; waiting = 0; flash = null; unseenSince = null; viewShown = ""; lookedAgain = 0; relook = false;
   verdict = null; effort = null; hiddenNote = false;
   $("reps").replaceChildren(); $("checks").replaceChildren(); gauge(null);
@@ -202,7 +205,7 @@ async function start() {
   wake();
   if (cam) source = `camera ${Date.now()}`; else video.currentTime = 0;
   pace.t = null;
-  const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/live?${new URLSearchParams({ exercise: lift, target: target(), level: $("level").value, who: $("who").value, adjust: store.get(`effort ${lift}`) || 0,
+  const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/live?${new URLSearchParams({ exercise: lift, target: target(), level: $("level").value, who: coach, adjust: store.get(`effort ${lift}`) || 0,
     past: before(lift, weight(), source) })}`);
   socket = ws;
   const greeting = new Promise(done => { opened = done; });
@@ -314,6 +317,7 @@ function finish(rep) {
   if (cam) cam.moved = now();
   rep.lag = cam ? Math.max(0, now() - rep.end) : Math.max(0, video.currentTime - rep.end) / video.playbackRate;
   reps.push(rep);
+  if (rep.counted) big.count(rep.number, target());
   call(cue.say[lang], cue.why[lang], cue.mood, lang.slice(0, 2));
   showEffort(cue);
   flash = cue.issue && { issue: cue.issue, until: performance.now() + 1200 };
@@ -817,6 +821,7 @@ $("cam").onclick = openCamera;
 $("flip").onclick = () => { facing = facing === "user" ? "environment" : "user"; closeCamera(); openCamera(); };
 $("setBtn").onclick = endSet;
 $("sos").onclick = () => ring("asked");
+$("big").onclick = big.toggle;
 $("mic").onclick = () => micOn ? ears.stop() : hear(8);
 $("type").onsubmit = async e => {
   e.preventDefault();
@@ -835,7 +840,26 @@ $("checkin").onclick = checkIn;
 $("planFile").onchange = e => { readPlan(e.target.files[0]); e.target.value = ""; };
 $("alarmOkay").onclick = okay;
 $("alarmHelp").onclick = () => ring();
-$("you").onsubmit = e => e.preventDefault();
+$("you").onsubmit = e => { e.preventDefault(); save(); };
+
+/* Every field also keeps itself. This says so, and finds out whether the PIN is right before an emergency does. */
+async function save() {
+  for (const id of ["goal", "food"]) store.set(`my ${id}`, $(id).value);
+  store.set("alert place", $("place").value.trim()); store.set("alert pin", $("pin").value);
+  const said = t => { $("saved").textContent = t; };
+  if (store.get("alert place") !== $("place").value.trim()) return said("This browser is blocking storage, so nothing could be saved. Turn off private browsing and try again.");
+  if ($("pinRow").hidden) return said("Saved on this device. No contact is set up on this copy of the app, so only the siren will sound.");
+  if (!$("pin").value) return said("Saved on this device. Without a PIN the siren still sounds, but no message is sent.");
+  said("Saved. Checking the PIN…"); $("save").disabled = true;
+  try {
+    const r = await fetch("api/pin", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pin: $("pin").value }), signal: AbortSignal.timeout(20000) }), got = await r.json();
+    if (!r.ok) throw 0;
+    said(got.right ? `Saved on this device, and the PIN is right.${info.alerts.length ? ` Your contact will be told by ${info.alerts.join(" and ")}.` : " No contact is linked yet, so only the siren will sound."}`
+      : "Saved on this device, but that PIN isn't right. The siren still sounds, but no message is sent.");
+    if (got.right) showWeek();
+  } catch { said("Saved on this device. The PIN couldn't be checked, so try again when you're online."); }
+  finally { $("save").disabled = false; }
+}
 
 $("file").onchange = e => e.target.files[0] && choose(e.target.files[0], e.target.files[0].name);
 $("sample").onclick = () => choose("sample", "Sample video");
@@ -891,10 +915,10 @@ for (const [key, name] of Object.entries(info.exercises)) {
 $("level").replaceChildren(...Object.entries(info.levels).map(([key, name]) => new Option(name.toLowerCase(), key)));
 $("level").value = store.get("level") in info.levels ? store.get("level") : "strict";
 $("level").onchange = async () => { store.set("level", $("level").value); if (!$("go").hidden) note(await loadVoice()); };
-$("who").replaceChildren(...Object.entries(info.people).map(([key, { name }]) => new Option(name, key)));
-$("who").value = store.get("who") in info.people ? store.get("who") : "coach";
-const meet = () => { speakAs(who()); $("whoAbout").textContent = $("who").value === "coach" ? "" : `${who().about}${["hi-IN", "en-IN"].includes(lang) ? "" : " Speaks this way in Hindi and English only."}`; };
-$("who").onchange = async () => { store.set("who", $("who").value); meet(); if (!$("go").hidden) note(await loadVoice()); };
+if (store.get("who") in info.people) coach = store.get("who");
+const meet = () => { speakAs(who()); $("who").textContent = coach === "coach" ? "the coach" : who().name; };
+async function pickCoach(id) { coach = id; store.set("who", id); meet(); if (!$("go").hidden) note(await loadVoice()); }
+$("who").onclick = () => tools.open("coach");
 $("target").value = store.get("target") || 8;
 $("target").onchange = () => { $("target").value = target(); store.set("target", target()); };
 $("weight").value = store.get(`weight ${lift}`) || "";
@@ -909,21 +933,30 @@ meet();
 setUp(info.safety, () => { hangUp(""); return ears; }, () => { if (cam && !cam.on) $("hearing").textContent = "Tap the button when you want to talk."; });
 for (const id of ["goal", "food"]) { $(id).value = store.get(`my ${id}`) || ""; $(id).onchange = () => store.set(`my ${id}`, $(id).value); }
 $("place").value = store.get("alert place") || ""; $("place").onchange = () => store.set("alert place", $("place").value.trim());
-$("pin").value = store.get("alert pin") || ""; $("pin").onchange = () => { store.set("alert pin", $("pin").value); showWeek(); };
+$("pin").value = store.get("alert pin") || ""; $("pin").onchange = () => store.set("alert pin", $("pin").value);
 $("pinRow").hidden = !info.alerts.length && !info.report; $("testAlert").hidden = !info.alerts.length;
 $("contact").textContent = info.alerts.length ? `Alerts go to one contact by ${info.alerts.join(" and ")}. Enter the PIN to link this device. Without it, the siren still sounds but no message is sent.`
   : "No contact is set up on this copy of the app. The siren still sounds, and you'll see the message a contact would get.";
 $("testAlert").onclick = async () => { $("contact").textContent = "Sending…"; $("contact").textContent = outcome(await tell("test")); };
-tools.setUp({ info, keep: store, lang: () => lang, lift: () => lift, eats: () => $("food").value, setUp: setUpSet,
+const lent = { info, keep: store, open: tools.open, coach: () => coach, pickCoach, camera: openCamera, big,
+  hear: async (id, l) => {
+    if (cam?.on || active()) return;
+    wake(); silence(); speakAs(info.people[id]);
+    try { for (const [key, tone] of [["open_ready", "steady"], ["last_one", "hype"]]) { const k = info.people[id].own.includes(key) ? `${id}.${key}` : key; await sayLine(`voice/${l}/${k}.wav?${new URLSearchParams({ tone, voice: pickedVoice(info, l) })}`, info.lines[k][l], l); } }
+    finally { speakAs(who()); }
+  },
+  lang: () => lang, lift: () => lift, eats: () => $("food").value, setUp: setUpSet,
   listen: listenOnce, listening: () => micOn, stopListening: () => ears?.stop(),
   speak: (sound, text, language) => { if (!cam?.on && !active()) { wake(); sayLine(withVoice(sound, language), text, language); } },
-  serious: answer => { $("talk").scrollIntoView({ block: "nearest" }); wake(); replied(answer, true); } });
+  serious: answer => { $("talk").scrollIntoView({ block: "nearest" }); wake(); replied(answer, true); } };
+tools.setUp(lent);
 document.body.classList.remove("loading");
 showPlan();
 showHow();
 reset();
 suggest();
 showWeek();
+tour.setUp(lent, !sets().length);
 
 /* The body tracker is about 12 MB. Fetch it while the visitor reads, so the camera starts sooner. Not on a slow or metered connection. */
 const line_ = navigator.connection;

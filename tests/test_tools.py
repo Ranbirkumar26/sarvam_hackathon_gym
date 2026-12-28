@@ -182,7 +182,7 @@ def test_a_wish_that_makes_no_sense_becomes_a_usual_one():
     assert session.Wish.read({"minutes": 500}).minutes == session.LONGEST
 
 
-@pytest.mark.parametrize("who", ["bhaiya", "maam"])
+@pytest.mark.parametrize("who", ["bhaiya", "maam", "aunty", "station"])
 def test_a_coach_with_a_character_only_changes_their_own_lines(who):
     from live.cues import LANGUAGES, LINES, SPOKEN, Cues
     from live.people import PEOPLE, own_lines
@@ -202,7 +202,7 @@ def test_the_live_socket_knows_who_the_coach_is(page):
         assert ws.receive_json()["opening"]["clips"][0]["key"] == "maam.open_ready"
     with pytest.raises(Exception), page.websocket_connect("/live?who=nobody") as ws:
         ws.receive_json()
-    assert set(page.get("/api/info").json()["people"]) == {"coach", "bhaiya", "maam"}
+    assert set(page.get("/api/info").json()["people"]) == {"coach", "bhaiya", "maam", "aunty", "station"}
 
 
 def test_a_food_that_could_not_be_counted_is_named_not_hidden(sarvam, page):
@@ -222,3 +222,19 @@ def test_the_advice_is_not_what_is_already_on_the_plate():
     for eats, foods in meal.ADD.items():
         for f in foods:
             assert abs(meal._ADD[f][2] - meal.TABLE[f][2] * (2 if f == "boiled egg" else 1)) < 1
+
+
+def test_the_pin_check_says_yes_or_no_and_counts_wrong_ones(page, monkeypatch):
+    from live.alert import TRIES_PER_HOUR, Alerts
+    monkeypatch.setenv("ALERT_PIN", "secret1")
+    monkeypatch.setattr(server, "alerts", Alerts())
+    ask = lambda pin: page.post("/api/pin", json={"pin": pin})      # noqa: E731
+    assert ask("secret1").json() == {"right": True} and ask("secret2").json() == {"right": False}
+    for _ in range(TRIES_PER_HOUR):
+        ask("guess")
+    assert ask("secret1").json() == {"right": False}               # too many guesses from this address
+    assert ask("x" * 200).status_code == ask(5).status_code == 422
+    assert page.post("/api/pin", json={"pin": "secret1"}, headers={"origin": "https://evil.test"}).status_code == 422
+    monkeypatch.setenv("ALERT_PIN", "")
+    monkeypatch.setattr(server, "alerts", Alerts())
+    assert ask("").json() == {"right": False}

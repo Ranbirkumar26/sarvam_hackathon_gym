@@ -19,7 +19,7 @@
 <header>
   <a class="name" href="./">Agla Rep</a>
   <fieldset class="lifts" id="lifts"><legend>Exercise</legend><span class="ghost" aria-hidden="true"></span></fieldset>
-  <div class="lang"><label>Coach speaks <select id="lang"></select></label> <a href="voice.html">Test the voice</a> <a href="status.html">Live status</a></div>
+  <div class="lang"><label>Coach speaks <select id="lang"></select></label> <a href="voice.html">Test the voice</a> <a href="status.html">Live status</a> <button type="button" class="link" id="replay">How to use this</button></div>
 </header>
 
 <details class="safety" id="how" hidden>
@@ -31,9 +31,8 @@
 <form class="setup" id="setup">
   <label>Target reps <input type="number" id="target" min="1" max="50" value="8" inputmode="numeric"></label>
   <label>Weight <input type="number" id="weight" min="0" max="500" step="0.5" placeholder="none" inputmode="decimal"> kg</label>
-  <label>Your coach is <select id="who"></select></label>
+  <span>Your coach is <button type="button" class="link" id="who" aria-controls="tool-coach">the coach</button></span>
   <label>When you slack, the coach is <select id="level"></select></label>
-  <p id="whoAbout"></p>
   <p id="plan"></p>
   <button type="button" class="link" id="forget" hidden>Forget my past sets</button>
 </form>
@@ -43,10 +42,12 @@
   <form id="you">
     <label>Goal <select id="goal"><option value="">not set</option><option value="muscle">build muscle</option><option value="fat">lose fat</option><option value="strength">get stronger</option><option value="health">stay healthy</option></select></label>
     <label>I eat <select id="food"><option value="">not set</option><option value="veg">vegetarian</option><option value="egg">vegetarian and eggs</option><option value="nonveg">everything</option><option value="vegan">vegan</option><option value="jain">Jain</option></select></label>
-    <label>Where I train <input id="place" maxlength="80" placeholder="Gym name and area"></label>
+    <label>Where I train <input id="place" maxlength="80" placeholder="Gym name and area" autocomplete="off"></label>
     <label id="pinRow">Contact PIN <input id="pin" type="password" maxlength="100" autocomplete="off"></label>
+    <button class="save" id="save">Save</button>
     <button type="button" id="testAlert" class="plain">Send a test message</button>
   </form>
+  <p id="saved" role="status"></p>
   <p id="contact"></p>
   <p>The camera can miss an accident or see one that isn't there. It doesn't replace a spotter or safety bars. In an emergency, call <a href="tel:112">112</a>.</p>
 </details>
@@ -55,6 +56,7 @@
   <button type="button" data-open="today" aria-expanded="false" aria-controls="tool-today">Plan today's workout</button>
   <button type="button" data-open="meal" aria-expanded="false" aria-controls="tool-meal">Check a meal</button>
   <button type="button" data-open="form" aria-expanded="false" aria-controls="tool-form">Show me how</button>
+  <button type="button" data-open="coach" aria-expanded="false" aria-controls="tool-coach">Choose your coach</button>
   <button type="button" data-open="progress" aria-expanded="false" aria-controls="tool-progress">My progress</button>
 </nav>
 
@@ -64,6 +66,12 @@
   <div class="starters" id="wishes"><button type="button">20 minutes, legs and shoulders</button><button type="button">Ghar pe hoon, koi weight nahi hai</button><button type="button">Aaj vrat hai, halka workout chahiye</button></div>
   <p id="wishNote" role="status"></p>
   <div id="sessionBox" hidden></div>
+  <details class="lesson"><summary>First workout? How it goes, from warm-up to finish</summary>
+    <ol><li><b>Warm up for five minutes.</b> Walk fast or march on the spot, then do one easy set of each lift with no weight.</li>
+    <li><b>Pick a weight you could lift two or three more times</b> than the plan asks. If every rep is slow, it's too heavy.</li>
+    <li><b>Do the set.</b> The coach counts, and tells you one thing to fix at a time.</li>
+    <li><b>Rest until the timer ends.</b> Walk around and sip water. Rest more if you're still out of breath.</li>
+    <li><b>Stop when your form goes,</b> even if there are reps left. Take a rest day before you train the same muscles again.</li></ol></details>
 </section>
 
 <section class="tool-box" id="tool-meal" aria-label="Check a meal" hidden>
@@ -77,10 +85,17 @@
 
 <section class="tool-box" id="tool-form" aria-label="Show me how" hidden>
   <div id="mistakes" class="starters" role="group" aria-label="Mistakes the camera can see"></div>
+  <div class="teach"><div>
   <div class="pair"><p class="yes"><b>Right</b> <span id="rightText"></span></p><p class="no"><b>Wrong</b> <span id="wrongText"></span></p></div>
   <div class="figures"><canvas id="figures" tabindex="0" role="img" aria-label="Two 3D figures doing the same rep. The one in green is right, the one in red is wrong. Drag, or use the arrow keys, to turn them."></canvas></div>
   <div class="views" id="views"><button type="button" data-view="side">From the side</button><button type="button" data-view="front">From the front</button><button type="button" id="turnPlay">Pause</button><span>Drag to turn them.</span></div>
   <p id="formNote" role="status"></p>
+  </div><div id="lesson" class="lesson"></div></div>
+</section>
+
+<section class="tool-box" id="tool-coach" aria-label="Choose your coach" hidden>
+  <ul class="people" id="people"></ul>
+  <p id="coachNote" role="status"></p>
 </section>
 
 <section class="tool-box" id="tool-progress" aria-label="My progress" hidden>
@@ -89,12 +104,17 @@
     <p id="daysText"></p>
     <p><label>My goal is <select id="daysGoal"><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select> days a week</label></p>
     <div id="bestBox"><h2>Best sets</h2><ul class="rows" id="best"></ul></div>
+    <h2>Muscles this week</h2>
+    <div class="muscles"><div id="bodyMap"></div><ul class="rows" id="muscles"></ul></div>
     <small class="fine">Counted from the sets kept in this browser. Rest days don't break anything.</small>
   </div>
   <div id="cardBox" hidden><canvas id="card" role="img"></canvas><div class="views"><button type="button" class="main" id="share">Share this set</button><button type="button" id="download">Download</button></div></div></div>
+  <h2>Badges</h2>
+  <ul class="badges" id="badges"></ul>
 </section>
 
 <div class="session" id="sessionBar" hidden></div>
+<aside class="tour" id="tour" aria-label="How to use this" hidden></aside>
 
 <main>
   <section class="floor" aria-label="Your video">
@@ -107,11 +127,13 @@
         <small>or drop a video here. The picture never leaves this device.</small>
       </div>
       <button class="go" id="go" hidden></button>
+      <div class="hud" id="hud" aria-hidden="true"><p id="hudNext"></p><p id="hudSay"></p><p id="hudNumbers"><b id="hudCount"></b> <span id="hudOf"></span></p><p id="hudRest" hidden></p></div>
     </div>
     <div class="controls" id="controls" hidden>
       <button id="setBtn" hidden>End the set</button>
       <button id="flip" hidden>Switch camera</button>
       <button id="sos" class="sos" hidden>Get help</button>
+      <button id="big">Big screen</button>
       <button id="pause">Pause</button>
       <button id="again">Start over</button>
       <button id="other">Other video</button>

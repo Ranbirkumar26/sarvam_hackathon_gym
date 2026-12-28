@@ -12,7 +12,7 @@ button, select, input { font: inherit; color: inherit; }
 header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .75rem clamp(1rem, 3vw, 2.5rem); }
 /* The language names are in ten scripts. The device's own fonts draw them, so a visitor downloads only the script they pick. */
 #lang, #howLang { font-family: system-ui, sans-serif; }
-.lang #lang { width: 13.25rem; height: 2.1rem; } .setup #level { width: 5.75rem; height: 2.5rem; } .setup #who { width: 10.5rem; height: 2.5rem; }
+.lang #lang { width: 13.25rem; height: 2.1rem; } .setup #level { width: 5.75rem; height: 2.5rem; }
 @view-transition { navigation: auto; }
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .18s; }
 
@@ -20,10 +20,10 @@ header { display: flex; justify-content: space-between; align-items: center; gap
 .ghost { display: inline-block; min-width: 3rem; height: 1.1em; border-radius: 4px; background: #cbd5da; vertical-align: middle; }
 .lifts .ghost { width: 21.1rem; height: 2.45rem; }
 body:not(.loading) .lifts .ghost { display: none; }
-.loading :is(#lang, #level, #who) { color: transparent; background: #cbd5da; }
+.loading :is(#lang, #level) { color: transparent; background: #cbd5da; }
 .loading :is(button, .pick) { pointer-events: none; }
 .loading :is(#cam, .talkbar button, .starters button) { opacity: .55; }
-@media (prefers-reduced-motion: no-preference) { .ghost, .loading :is(#lang, #level, #who), .thinking { animation: wait 1.2s ease-in-out infinite alternate; } @keyframes wait { to { opacity: .45; } } }
+@media (prefers-reduced-motion: no-preference) { .ghost, .loading :is(#lang, #level), .thinking { animation: wait 1.2s ease-in-out infinite alternate; } @keyframes wait { to { opacity: .45; } } }
 @media (prefers-reduced-motion: reduce) { @view-transition { navigation: none; } }
 .broken { margin: 0 clamp(1rem, 3vw, 2.5rem) 1rem; padding: .75rem 1rem; background: #fff; border-left: 6px solid var(--red); }
 .broken button { margin: 0 0 0 .75rem; }
@@ -195,6 +195,39 @@ h1:not(:lang(en)) { line-height: 1.25; font-size: clamp(2rem, 3.6vw, 3.5rem); }
 .session p { flex: 1 1 18rem; } .session button { color: var(--ink); } .session progress { flex: 0 1 8rem; } .session progress::-webkit-progress-value { background: var(--yellow); } .session progress::-moz-progress-bar { background: var(--yellow); }
 #after { display: flex; flex-wrap: wrap; gap: .5rem; } #after .plain { color: var(--ink); }
 
+.tool-box h2 { font: 700 1.75rem/1.1 Khand, sans-serif; margin-top: 1.4rem; } .tool-box h3 { font-weight: 600; font-size: 1.0625rem; margin-top: .9rem; }
+.save { background: var(--ink); color: #fff; border: 0; border-radius: 4px; padding: .4rem 1.25rem; font-weight: 600; cursor: pointer; } .save:hover { background: #2b3d49; } #saved:not(:empty) { color: var(--ink); font-weight: 600; margin-bottom: .75rem; }
+.teach { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 1.25rem 2.25rem; margin-top: .75rem; }
+.lesson h2 { margin-top: .4rem; } .lesson ul, .lesson ol { padding-left: 1.25rem; margin: .35rem 0; } .lesson li { margin: .3rem 0; } .lesson summary { cursor: pointer; color: var(--blue); margin-top: 1rem; width: fit-content; }
+#lesson ol button { background: none; border: 0; text-align: left; vertical-align: top; padding: 0 .5rem; margin-left: -.35rem; border-radius: 4px; cursor: pointer; } #lesson ol button:hover { background: var(--chalk); }
+#walk { margin-top: .6rem; }
+.people { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr)); gap: .75rem; }
+.people li { display: flex; gap: 1rem; align-items: center; padding: .85rem 1rem; background: var(--sheet); border-radius: 6px; border-left: 6px solid transparent; } .people .on { border-color: var(--yellow); background: #fff7dc; }
+.people svg { width: 5.25rem; flex: none; border-radius: 50%; background: var(--chalk); } .people strong { font: 700 1.5rem/1.1 Khand, sans-serif; } .people p { color: var(--soft); line-height: 1.35; margin: .15rem 0 .5rem; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; } .people button, .tour button:not(.link, .main), .won.plain { background: #fff; border: 1px solid var(--line); border-radius: 4px; padding: .4rem .9rem; cursor: pointer; } .people button:hover { border-color: var(--ink); }
+.muscles { display: grid; grid-template-columns: minmax(0, 13rem) minmax(0, 1fr); gap: 1.25rem; align-items: center; } .muscles .rows { margin: 0; } .muscles .none { color: var(--soft); } .muscles .none strong { font-weight: 400; }
+.badges { list-style: none; padding: 0; margin: .75rem 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 1rem; } .badges li { text-align: center; } .badges svg { display: block; width: 4.75rem; margin: 0 auto .35rem; } .badges strong { display: block; font-weight: 600; } .badges small { color: var(--soft); } .badges li:not(.won) strong { color: var(--soft); }
+#after .won { background: var(--yellow); border-color: var(--yellow); font-weight: 600; }
+
+/* The first-visit tour sits in a corner. It never blocks the page or an alarm. */
+.tour { position: fixed; right: 1rem; bottom: 1rem; z-index: 8; width: min(24rem, calc(100vw - 2rem)); max-height: 70dvh; overflow-y: auto; background: var(--ink); color: #fff; border-radius: 8px; padding: 1.1rem 1.25rem 1.25rem; box-shadow: 0 8px 30px #14212b55; }
+.tour.left { right: auto; left: 1rem; } .tour h2 { font: 700 1.75rem/1.1 Khand, sans-serif; margin: .15rem 0 .35rem; } .tour h2:focus { outline: 0; } .tour small { color: #c3ced5; } .tour svg { display: block; width: 100%; background: #fff; border-radius: 4px; margin-top: .75rem; }
+.tour button:not(.link, .main) { color: var(--ink); margin-top: .75rem; } .tour .row { margin-top: 1rem; } .tour .row button { margin: 0; } .tour .main { background: var(--yellow); color: var(--ink); border: 0; border-radius: 4px; padding: .5rem 1.4rem; font-weight: 600; cursor: pointer; } .tour .link { color: #fff; margin-left: auto; }
+.practice { display: flex; align-items: center; flex-wrap: wrap; gap: 0 1rem; } .practice p { margin-top: .75rem; }
+.toured { outline: 4px solid var(--yellow); outline-offset: 5px; border-radius: 6px; } .setup span .link { font-weight: 600; } .lang .link { margin-left: .5rem; }
+.tour :focus-visible { outline-color: var(--yellow); }
+
+/* The big screen. The alarm still covers it. */
+.hud { display: none; }
+body.big { overflow: hidden; } body.big .floor { position: fixed; inset: 0; z-index: 9; background: var(--ink); display: flex; flex-direction: column; padding: .5rem; color: #fff; }
+body.big .screen { flex: 1; min-height: 0; } body.big .screen video, body.big .screen canvas { width: 100%; height: 100%; max-height: none; object-fit: contain; min-height: 0; } body.big :is(.checks, .drop small) { display: none; } body.big .note { color: #fff; margin: .35rem 0 0; } body.big .note.bad { color: #ff9d92; }
+body.big .controls { margin-top: .5rem; } body.big .controls button:not(.sos) { color: var(--ink); } body.big .controls button { padding: .6rem 1.2rem; font-size: 1.125rem; }
+body.big .hud { display: block; position: absolute; inset: 0; z-index: 1; pointer-events: none; } body.big .go { z-index: 2; }
+.hud p { position: absolute; text-shadow: 0 2px 10px #000c, 0 0 3px #000; } #hudNext { left: 1.25rem; top: 1rem; font-size: clamp(1.125rem, 2.2vw, 2rem); font-weight: 600; max-width: 45%; }
+#hudNumbers { left: 1.5rem; bottom: .5rem; font: 700 clamp(2rem, 5vw, 4.5rem)/1 Khand, sans-serif; } #hudCount { font-size: clamp(9rem, 27vw, 24rem); line-height: .78; font-variant-numeric: tabular-nums; color: var(--yellow); }
+#hudSay { right: 1.5rem; top: 1rem; max-width: 48%; text-align: right; font: 700 clamp(2.25rem, 6.5vw, 6.5rem)/1.02 Khand, sans-serif; } #hudSay:not(:lang(en)) { line-height: 1.25; } #hudSay.long { font-size: clamp(1.5rem, 3.6vw, 3.5rem); } #hudSay:is(.fix, .again, .strict, .scold) { color: #ff8d80; } #hudSay:is(.praise, .count, .proud) { color: #7fe3ac; } #hudSay.hype { color: var(--yellow); }
+#hudRest { right: 1.5rem; bottom: 1rem; font: 700 clamp(2.5rem, 8vw, 7.5rem)/1 Khand, sans-serif; font-variant-numeric: tabular-nums; }
+
 /* Voice test page */
 .test { display: block; max-width: 62rem; }
 .test h1 { font-size: clamp(2rem, 4vw, 3.25rem); }
@@ -224,7 +257,8 @@ h1:not(:lang(en)) { line-height: 1.25; font-size: clamp(2rem, 3.6vw, 3.5rem); }
   .screen video, .screen canvas { max-height: 52vh; }
   .gauge svg { height: 52vh; }
   .reps { max-height: none; }
-  .halves { grid-template-columns: minmax(0, 1fr); }
+  body.big #hudNext { max-width: 90%; } body.big #hudSay { left: 1.25rem; right: 1.25rem; top: 3.25rem; max-width: none; text-align: left; }
+  .halves, .teach { grid-template-columns: minmax(0, 1fr); }
   .tools { display: grid; grid-template-columns: 1fr 1fr; gap: .25rem 1rem; } .tools button { text-align: left; font-size: 1.25rem; min-height: 2.75rem; }
 }
-@media (max-width: 34rem) { .rows li:has(.amount) { flex-wrap: wrap; } .rows li:has(.amount) strong { flex: 1 0 100%; } .amount span { min-width: 7rem; } }
+@media (max-width: 34rem) { .muscles { grid-template-columns: minmax(0, 1fr); } #bodyMap { max-width: 15rem; margin: 0 auto; } .badges { grid-template-columns: 1fr 1fr; } .people { grid-template-columns: minmax(0, 1fr); } .rows li:has(.amount) { flex-wrap: wrap; } .rows li:has(.amount) strong { flex: 1 0 100%; } .amount span { min-width: 7rem; } }

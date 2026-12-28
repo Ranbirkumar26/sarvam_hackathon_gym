@@ -61,7 +61,7 @@ export function stage(canvas) {
   const scene = new T.Scene(), camera = new T.PerspectiveCamera(12, 2, .1, 80);
   scene.add(new T.HemisphereLight(0xffffff, 0x8a98a1, 2.2));
   const sun = new T.DirectionalLight(0xffffff, 2.4); sun.position.set(-3, 6, 5); scene.add(sun);
-  let two = [], lift = "", mistake = null, turn = 0, wanted = 0, playing = !matchMedia("(prefers-reduced-motion: reduce)").matches, at = playing ? 0 : 1.6, last = 0, seen = true, frame = 0, dragging = null;
+  let held = null, two = [], lift = "", mistake = null, turn = 0, wanted = 0, playing = !matchMedia("(prefers-reduced-motion: reduce)").matches, at = playing ? 0 : 1.6, last = 0, seen = true, frame = 0, dragging = null;
 
   function show(nextLift, key) {
     if (nextLift !== lift) {
@@ -83,7 +83,7 @@ export function stage(canvas) {
     const apart = 1.05, tall = Math.tan(6 * Math.PI / 180), far = Math.max((lift === "press" ? 1.22 : 1.08) / tall, 2.05 / (tall * camera.aspect));
     camera.position.set(0, 1 + far * .1, far); camera.lookAt(0, lift === "bench" ? .62 : lift === "press" ? 1.02 : .9, 0); camera.updateProjectionMatrix();
     turn += (wanted - turn) * (dragging ? 1 : .14);
-    const u = phase(at);
+    const u = held ?? phase(at);
     two[0].pose(mistake.good(u)); two[1].pose(mistake.bad(u));
     two.forEach((g, i) => { g.position.x = i ? apart : -apart; g.rotation.y = -turn; });
     gl.render(scene, camera);
@@ -104,7 +104,8 @@ export function stage(canvas) {
   canvas.addEventListener("keydown", e => { const way = { ArrowLeft: 1, ArrowRight: -1 }[e.key]; if (way) { e.preventDefault(); wanted += way * .3; last = performance.now(); go(); } });
   return {
     show: (l, k) => { show(l, k); last = performance.now(); go(); }, view: k => { wanted = VIEWS[k]; last = performance.now(); go(); },
-    play: on => { playing = on; last = performance.now(); go(); }, playing: () => playing, stop: () => { cancelAnimationFrame(frame); frame = 0; playing = false; },
+    hold: u => { held = u; playing = false; last = performance.now(); go(); },
+    play: on => { playing = on; if (on) held = null; last = performance.now(); go(); }, playing: () => playing, stop: () => { cancelAnimationFrame(frame); frame = 0; playing = false; },
     still: t => { playing = false; at = t; turn = wanted; draw(); },
   };
 }

@@ -474,6 +474,15 @@ async def my_week(request: Request):
     return facts | {"spoken": week.spoken(facts)}
 
 
+@app.post("/api/pin")
+async def check_pin(request: Request):
+    """Tells someone who just typed the PIN whether it is right, so they don't find out in an emergency. Wrong ones are counted."""
+    body = await read_json(request, 1000)
+    if not ours(request.headers) or not body or not isinstance(body.get("pin"), str) or len(body["pin"]) > 100:
+        return refuse(422, "That isn't a PIN.")
+    return {"right": len(alerts.pin) >= 6 and alerts.guesses.right(body["pin"], alerts.pin, visitor(request))}
+
+
 @app.post("/api/week")
 async def keep_week(request: Request):
     """The owner's device sends its sets for the weekly report. Needs the PIN."""

@@ -1,6 +1,9 @@
 /* The four tools above the camera: today's plan, a meal check, progress, and "Show me how". One is open at a time. */
 import { MISTAKES, shows } from "./poses.js";
 import { all, card, daysIn, monday, records, streak } from "./progress.js";
+import { LESSONS } from "./lessons.js";
+import { MUSCLES, badgeArt, badges, bodyMap, fresh, trained } from "./badges.js";
+import { face } from "./coaches.js";
 
 const $ = id => document.getElementById(id);
 const make = (tag, text = "", more = {}) => Object.assign(document.createElement(tag), { textContent: text, ...more });
@@ -14,7 +17,8 @@ export function open(name) {
   }
   if (name !== "form") theStage?.play(false);
   if (name === "progress") showProgress();
-  if (name === "form") showForm();
+  if (name === "form") showForm(); else walk(false);
+  if (name === "coach") showCoaches();
 }
 export const close = () => open("");
 
@@ -77,17 +81,19 @@ function showSession() {
     li.append(make("strong", app.info.exercises[lift]), make("span", `${one(mine.length, "set")} of ${mine[0].reps}${mine[0].weight ? ` at ${mine[0].weight} kg` : ""}`));
     box.lastChild.append(li);
   }
-  box.append(make("button", session.at ? "Carry on" : "Start this workout", { className: "main", type: "button", onclick: () => { ready(); close(); $("sessionBar").scrollIntoView({ block: "nearest" }); } }));
+  box.append(make("button", session.at ? "Carry on" : "Start this workout", { className: "main", type: "button", onclick: () => { ready(); close(); $("sessionBar").scrollIntoView({ block: "nearest" }); } }),
+    make("button", "Start on the big screen", { className: "plain", type: "button", onclick: async () => { app.big.enter(); close(); await ready(); app.camera(); } }));
   showBar();
 }
 
+const clock = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 const step = () => session?.steps[session.at];
 const label = s => `${app.info.exercises[s.lift]}, set ${s.set} of ${s.of}: ${one(s.reps, "rep")}${s.weight ? ` at ${s.weight} kg` : ""}`;
-function ready() { const s = step(); if (s) app.setUp(s); }
+const ready = async () => { const s = step(); if (s) await app.setUp(s); };
 
 function showBar(rest = 0) {
   const bar = $("sessionBar"), s = step();
-  clearInterval(resting);
+  clearInterval(resting); app.big.rest(""); app.big.next(s ? label(s) : "Workout done");
   const words = make("p"), done = make("progress", "", { max: session.steps.length, value: session.at });
   done.setAttribute("aria-label", "Sets done");
   bar.replaceChildren(words, done);
@@ -104,7 +110,7 @@ function showBar(rest = 0) {
     make("button", "Stop the workout", { type: "button", onclick: () => { session = null; showSession(); } }));
   if (rest) {
     const end = Date.now() + rest * 1000;
-    const tick = () => { const left = Math.max(0, Math.round((end - Date.now()) / 1000)); time.textContent = left ? `. Rest ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}` : ". Rest over, go when you're ready."; if (!left) clearInterval(resting); };
+    const tick = () => { const left = Math.max(0, Math.round((end - Date.now()) / 1000)); time.textContent = left ? `. Rest ${clock(left)}` : ". Rest over, go when you're ready."; app.big.rest(left ? `Rest ${clock(left)}` : "Go when you're ready"); if (!left) clearInterval(resting); };
     tick(); resting = setInterval(tick, 1000);
   }
 }
@@ -117,8 +123,10 @@ export function setDone(set, fault) {
     showBar(session.rest);
   }
   latest = set;
+  const past = all(), days = goal(), won = fresh(badges(past.slice(0, -1), days), badges(past, days));
   const mistake = fault && shows(set.lift, fault);
-  $("after").replaceChildren(make("button", "Share this set", { type: "button", className: "plain", onclick: () => { open("progress"); $("cardBox").scrollIntoView({ block: "nearest" }); } }),
+  $("after").replaceChildren(...won.map(b => make("button", `New badge: ${b.name}${b.level ? ` ${b.face}` : ""}`, { type: "button", className: "plain won", onclick: () => { open("progress"); $("badges").scrollIntoView({ block: "center" }); } })),
+    make("button", "Share this set", { type: "button", className: "plain", onclick: () => { open("progress"); $("cardBox").scrollIntoView({ block: "nearest" }); } }),
     ...(mistake ? [make("button", `Show me how to fix it: ${MISTAKES[set.lift][mistake].name.toLowerCase()}`, { type: "button", className: "plain", onclick: () => { picked = mistake; open("form"); $("tool-form").scrollIntoView({ block: "nearest" }); } })] : []));
   if (!$("tool-progress").hidden) showProgress();
 }
@@ -174,11 +182,16 @@ function showMeal() {
 
 /* Progress. */
 let latest = null;
+const goal = () => +app.keep.get("days goal") || 3;
 function showProgress() {
-  const past = all(), goal = +app.keep.get("days goal") || 3, week = monday(Date.now()), days = daysIn(past, week), weeks = streak(past, goal);
+  const past = all(), aim = goal(), week = monday(Date.now()), days = daysIn(past, week), weeks = streak(past, aim);
   $("days").replaceChildren(..."Mon Tue Wed Thu Fri Sat Sun".split(" ").map((d, i) => { const li = make("li", d, { className: days.has(i) ? "on" : "" }); if (days.has(i)) li.append(make("span", " trained", { className: "unseen" })); return li; }));
-  $("daysText").textContent = `${days.size} of ${goal} days this week. ${weeks ? `${one(weeks, "week")} in a row on target.` : days.size ? `${one(goal - days.size, "more day")} to reach your goal.` : "Your first set starts it."}`;
-  $("daysGoal").value = goal;
+  $("daysText").textContent = `${days.size} of ${aim} days this week. ${weeks ? `${one(weeks, "week")} in a row on target.` : days.size ? `${one(aim - days.size, "more day")} to reach your goal.` : "Your first set starts it."}`;
+  $("daysGoal").value = aim;
+  const sum = trained(past);
+  $("bodyMap").innerHTML = bodyMap(sum);
+  $("muscles").replaceChildren(...Object.entries(MUSCLES).map(([m, name]) => { const li = make("li", "", { className: sum[m] ? "" : "none" }); li.append(make("strong", name), make("span", !sum[m] ? "not yet" : sum[m] < 1 ? "helped" : one(sum[m], "set"))); return li; }));
+  $("badges").replaceChildren(...badges(past, aim).map(b => { const li = make("li", "", { className: b.earned ? "won" : "" }); li.innerHTML = badgeArt(b); li.append(make("strong", b.name), make("small", b.how), make("span", b.earned ? "Earned" : "Not earned yet", { className: "unseen" })); return li; }));
   const best = Object.entries(records(past));
   $("best").replaceChildren(...best.map(([lift, s]) => { const li = make("li"); li.append(make("strong", app.info.exercises[lift]), make("span", s.weight ? `${s.weight} kg × ${s.done}` : one(s.done, "rep"))); return li; }));
   $("bestBox").hidden = !best.length;
@@ -207,6 +220,7 @@ async function showForm() {
   const lift = app.lift(), mistakes = MISTAKES[lift];
   if (!mistakes[picked]) picked = Object.keys(mistakes)[0];
   $("mistakes").replaceChildren(...Object.entries(mistakes).map(([k, m]) => { const b = make("button", m.name, { type: "button", onclick: () => { picked = k; showForm(); $("mistakes").querySelector("[aria-pressed=true]").focus(); } }); b.setAttribute("aria-pressed", k === picked); return b; }));
+  showLesson(lift);
   $("rightText").textContent = mistakes[picked].right; $("wrongText").textContent = mistakes[picked].wrong;
   if (!theStage && !loading) {
     loading = true; $("formNote").textContent = "Loading the 3D figures…";
@@ -217,7 +231,48 @@ async function showForm() {
   }
   if (!theStage || $("tool-form").hidden) return;
   theStage.show(app.lift(), picked);
-  theStage.play($("turnPlay").textContent === "Pause");
+  if (!walking) theStage.play($("turnPlay").textContent === "Pause");
+}
+
+/* The lesson beside the figures. Tapping a step holds both figures at that moment. */
+let walking = null, taught = "";
+function showLesson(lift) {
+  if (taught === lift && $("lesson").firstChild) return;
+  walk(false); taught = lift;
+  const l = LESSONS[lift], list = (items, tag = "ul") => { const e = make(tag); e.append(...items); return e; };
+  $("lesson").replaceChildren(make("h2", `How to ${{ squat: "squat", press: "shoulder press", bench: "bench press" }[lift]}`), make("p", l.muscles), make("h3", "Get ready"), list(l.ready.map(t => make("li", t))),
+    make("h3", "Do one rep"), list(l.steps.map((s, i) => { const li = make("li"); li.append(make("button", s.text, { type: "button", onclick: () => { walk(false); hold(i); } })); return li; }), "ol"),
+    make("button", "Walk me through it", { type: "button", className: "main", id: "walk", onclick: () => walk(!walking) }), make("p", l.stop, { className: "fine" }));
+}
+function hold(i) {
+  $("lesson").querySelectorAll("ol button").forEach((b, n) => b.setAttribute("aria-pressed", n === i));
+  if (i === null) return;
+  theStage?.hold(LESSONS[taught].steps[i].at); $("turnPlay").textContent = "Play";
+}
+function walk(on) {
+  clearInterval(walking); walking = null;
+  if ($("walk")) $("walk").textContent = on ? "Stop" : "Walk me through it";
+  if (!on) return taught && hold(null);
+  let i = 0;
+  hold(0);
+  walking = setInterval(() => { i++; if (i < LESSONS[taught].steps.length) return hold(i); walk(false); $("turnPlay").textContent = "Pause"; theStage?.play(true); }, 3500);
+}
+
+/* Who the coach is. */
+function showCoaches() {
+  const l = ["hi-IN", "en-IN"].includes(app.lang()) ? app.lang() : "hi-IN";
+  $("coachNote").textContent = l === app.lang() ? "What to fix and every safety line stay the same, whoever you pick." : "These characters speak in Hindi and English. In your language, each of them uses the usual lines.";
+  $("people").replaceChildren(...Object.entries(app.info.people).map(([id, p]) => {
+    const li = make("li", "", { className: id === app.coach() ? "on" : "" }), words = make("div"), row = make("div", "", { className: "row" });
+    li.innerHTML = face(id);
+    words.append(make("strong", p.name), make("p", p.about));
+    const pick = make("button", id === app.coach() ? "Your coach" : "Choose", { type: "button", onclick: () => { app.pickCoach(id); showCoaches(); $("people").querySelector("[aria-pressed=true]").focus(); } });
+    pick.setAttribute("aria-pressed", id === app.coach());
+    const hear = make("button", "Hear me", { type: "button", onclick: async () => { hear.disabled = true; try { await app.hear(id, l); } finally { hear.disabled = false; } } });
+    hear.setAttribute("aria-label", `Hear ${p.name}`);
+    row.append(pick, hear); words.append(row); li.append(words);
+    return li;
+  }));
 }
 export const lifted = () => { if (!$("tool-form").hidden) showForm(); if (session) showBar(); };
 
@@ -234,5 +289,5 @@ export function setUp(lent) {
   $("daysGoal").onchange = () => { app.keep.set("days goal", $("daysGoal").value); showProgress(); };
   $("share").onclick = () => share(false); $("download").onclick = () => share(true);
   for (const b of $("views").querySelectorAll("[data-view]")) b.onclick = () => theStage?.view(b.dataset.view);
-  $("turnPlay").onclick = () => { const on = $("turnPlay").textContent === "Play"; $("turnPlay").textContent = on ? "Pause" : "Play"; theStage?.play(on); };
+  $("turnPlay").onclick = () => { walk(false); const on = $("turnPlay").textContent === "Play"; $("turnPlay").textContent = on ? "Pause" : "Play"; theStage?.play(on); };
 }

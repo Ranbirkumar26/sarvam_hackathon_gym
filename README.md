@@ -29,7 +29,11 @@ Press **Use the camera** and put the phone or laptop where it can see your whole
 - **Check a meal.** Say it, type it or photograph it. A model only names the foods and servings. The protein and calories come from a table of 91 common Indian foods (`live/meal.py`), so the same plate always gives the same answer. The table holds typical values, so a real plate can easily be 20% off. A food that isn't in the table is marked as the AI's guess.
 - **Show me how.** The same rep done right and wrong, side by side in 3D, for the nine mistakes the camera looks for most. After a set, one button opens the mistake you made.
 - **My progress.** Days this week, weeks in a row on target, your best sets, and a picture of any set to share, with a green or red plate for every rep. It all stays in your browser.
-- **Pick your coach.** Bade Bhaiya teases you, and Principal Ma'am marks your set like an exam, in Hindi and English. Form corrections and safety lines stay plain with every coach.
+- **Learn the lift.** Setup, steps, breathing and muscles for each exercise. Tap a step and both 3D figures hold that moment.
+- **Muscles and badges.** A body map of the week, and badges for clean reps, fixing a mistake and resting well. None of them reward training every day.
+- **Big screen.** The camera fills the page, with the count, the call and the rest timer large enough to read from across the room. The alarm still covers it.
+- **A four-step tour** on the first visit, with a practice run of "Are you okay?".
+- **Pick your coach.** Bade Bhaiya teases you, Principal Ma'am marks your set like an exam, Padosi Aunty compares you with Sharma ji's son, and the Station Announcer calls your next rep, in Hindi and English. Form corrections and safety lines stay plain with every coach.
 
 **Sarvam products, each with one job**
 
