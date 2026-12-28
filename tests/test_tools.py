@@ -77,12 +77,12 @@ def test_a_photo_goes_to_the_model_that_can_see(sarvam, page):
 
 
 def test_an_unknown_food_is_marked_as_a_guess_and_nonsense_is_dropped():
-    got = meal.tidy({"items": [{"food": "other", "name": "Thukpa <b>", "amount": 1, "kcal": 350, "protein": 15, "carbs": 45, "fat": 11},
+    got, missed = meal.tidy({"items": [{"food": "other", "name": "Thukpa <b>", "amount": 1, "kcal": 350, "protein": 15, "carbs": 45, "fat": 11},
                                food("other"), food("roti", 0), food("roti", "lots"), food("rice", -2), "roti", None,
                                {"food": "other", "name": "x", "amount": 1, "kcal": 99999, "protein": 1, "carbs": 1, "fat": 1}, food("ROTI ", 1)]})
-    assert [(i["name"], i["guess"]) for i in got] == [("thukpa b", True), ("roti", False)]
-    assert meal.tidy(None) == meal.tidy({"items": "roti"}) == meal.tidy([]) == []
-    assert len(meal.tidy({"items": [food("roti")] * 50})) == meal.MOST
+    assert [(i["name"], i["guess"]) for i in got] == [("thukpa b", True), ("roti", False)] and missed == ["other", "x"]
+    assert meal.tidy(None) == meal.tidy({"items": "roti"}) == meal.tidy([]) == ([], [])
+    assert len(meal.tidy({"items": [food("roti")] * 50})[0]) == meal.MOST
 
 
 def test_a_blank_first_answer_gets_a_second_try_from_another_model(sarvam, page):
@@ -203,3 +203,22 @@ def test_the_live_socket_knows_who_the_coach_is(page):
     with pytest.raises(Exception), page.websocket_connect("/live?who=nobody") as ws:
         ws.receive_json()
     assert set(page.get("/api/info").json()["people"]) == {"coach", "bhaiya", "maam"}
+
+
+def test_a_food_that_could_not_be_counted_is_named_not_hidden(sarvam, page):
+    lost = {"items": [food("idli", 3), {**food("other"), "name": "thukpa"}]}
+    sarvam.say[CHAT] = [chat(lost), chat({"items": [food("idli", 3), {"food": "other", "name": "thukpa", "amount": 1, "kcal": 350, "protein": 15, "carbs": 45, "fat": 11}]})]
+    got = page.post("/api/meal", json={"text": "3 idli and thukpa"}).json()
+    assert got["missed"] == [] and got["total"]["protein"] == 21       # the second model knew it
+    sarvam.say[CHAT] = chat(lost)
+    got = page.post("/api/meal", json={"text": "3 idli and thukpa"}).json()
+    assert got["missed"] == ["thukpa"] and got["total"]["protein"] == 6
+    sarvam.say[CHAT] = [chat(lost), 400]
+    assert page.post("/api/meal", json={"text": "3 idli and thukpa"}).json()["missed"] == ["thukpa"]
+
+
+def test_the_advice_is_not_what_is_already_on_the_plate():
+    assert "dahi" not in meal.advice(20, "", frozenset({"dahi"}))["en-IN"]
+    for eats, foods in meal.ADD.items():
+        for f in foods:
+            assert abs(meal._ADD[f][2] - meal.TABLE[f][2] * (2 if f == "boiled egg" else 1)) < 1

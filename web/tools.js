@@ -129,7 +129,7 @@ async function checkMeal(body, json) {
   await working($("mealForm"), "mealNote", json ? "Adding it up…" : "Looking at your plate…", async () => {
     const got = await send(`api/meal?${new URLSearchParams({ eats: app.eats(), coach: app.lang() })}`, body, json);
     if (rule(got)) return;
-    $("mealNote").textContent = ""; meal = got; showMeal();
+    $("mealNote").textContent = got.missed.length ? `Not counted: ${got.missed.join(", ")}.` : ""; meal = got; showMeal();
     app.speak(got.sound, got.tip, got.language);
   });
 }

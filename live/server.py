@@ -393,11 +393,11 @@ async def check_meal(request: Request, eats: str = Query("", max_length=10), coa
     if problem := await paid(request, bool(photo or text), "Say what you ate, or send a photo (JPG or PNG)."):
         return problem
     try:
-        items = await (meal.from_photo(voice, data) if photo else meal.from_words(voice, text))
+        items, missed = await (meal.from_photo(voice, data) if photo else meal.from_words(voice, text))
         if not items:
             return refuse(422, "I couldn't see any food in that photo. Try one from above, in good light." if photo
                           else "I couldn't find any food in that. Try something like: 2 roti, dal and dahi.")
-        out = await meal.result(voice, items, eats, coach)
+        out = await meal.result(voice, items, missed, eats, coach)
     except VoiceError as e:
         return refuse(502, str(e))
     return out | {"key": "", "level": "none", "sound": await waiting_line(out["language"], out["tip"])}
