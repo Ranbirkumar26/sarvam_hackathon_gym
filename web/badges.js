@@ -59,22 +59,22 @@ export function badges(all, goal = 3, now = Date.now(), me = null) {
 /* The ones that `after` has and `before` hadn't. */
 export const fresh = (before, after) => after.filter(b => b.earned && !before.some(a => a.id === b.id && a.earned && a.level === b.level));
 
-const SHAPE = {          // front view on the left, back view on the right
-  shoulders: ["M38 62a13 13 0 0 1 13-13l4 16-15 10z", "M102 62a13 13 0 0 0-13-13l-4 16 15 10z", "M178 62a13 13 0 0 1 13-13l4 14-15 11z", "M242 62a13 13 0 0 0-13-13l-4 14 15 11z"],
-  chest: ["M56 52h13v24q-13 4-15-8z", "M71 52h13l2 16q-2 12-15 8z"],
-  core: ["M57 81h26l-2 38H59z"],
-  triceps: ["M176 78l12-3-2 30-11-2z", "M244 78l-12-3 2 30 11-2z"],
-  thighs: ["M54 132h15l-1 52H57z", "M86 132H71l1 52h11z"],
-  glutes: ["M194 118h15v20q-14 4-17-8z", "M211 118h15l2 12q-3 12-17 8z"],
-  hamstrings: ["M193 142h15l-2 42h-11z", "M227 142h-15l2 42h11z"],
-};
-const BODY = x => `<g transform="translate(${x})"><circle cx="70" cy="24" r="14"/><path d="M63 36h14v10H63z"/><path d="M52 47h36q12 2 13 16l4 44-3 24h-8l-1-24-6-34-1 40 2 20-3 60-2 48H72l-2-72-2 72H57l-2-48-3-60 2-20-1-40-6 34-1 24h-8l-3-24 4-44q1-14 13-16z"/></g>`;
-export const GREENS = [["#c3ced5", "Not yet"], ["#8fcbaa", "A little"], ["#3f9d6b", "2 sets or more"], ["#17794a", "5 sets or more"]];
-/* `colours` paints by rank instead of by sets. */
-export function bodyMap(sum, when = "this week", colours = null) {
-  const shade = colours ? (_, m) => colours[m]?.colour || "#c3ced5" : n => n <= 0 ? "#c3ced5" : n < 2 ? "#8fcbaa" : n < 5 ? "#3f9d6b" : "#17794a";
-  const words = colours ? Object.entries(colours).map(([m, t]) => `${MUSCLES[m].toLowerCase()} ${t.name}`).join(", ") : Object.entries(sum).filter(([, n]) => n > 0).map(([m]) => MUSCLES[m].toLowerCase()).join(", ");
-  return `<svg viewBox="20 0 242 262" role="img" aria-label="${colours ? "Strength rank" : `Trained ${when}`}: ${words || "nothing yet"}"><g fill="#dfe5e8">${BODY(0)}${BODY(140)}</g>${Object.entries(SHAPE).map(([m, paths]) => paths.map(d => `<path d="${d}" fill="${shade(sum[m], m)}"/>`).join("")).join("")}<g font-family="Hind" font-size="11" fill="#4a5b67" text-anchor="middle"><text x="70" y="258">Front</text><text x="210" y="258">Back</text></g></svg>`;
+/* Half a body, front and back, drawn to the right of x = 0 and mirrored. The parts with no muscle name are ones the three lifts aren't for. */
+const ARM = "M33 83q6 5 10 2q4 13 1 29q-6 4-9-2q-4-15-2-29z", LIMBS = ["M35 118q6 4 11-1q6 17 4 37l-6 1q-8-18-9-37z", "M44 157l7-1q3 8 0 15q-4 3-7-2z"], LEG = ["M13 233q10-5 19 0q4 20-2 43l-3 20h-9q0-24-5-43q-2-12 0-20z", "M17 299h11q6 7 5 11H16z"];
+const DELT = "M24 54q16-2 19 14q1 9-3 15q-8-5-12-15z";
+const FRONT = { shoulders: [DELT], chest: ["M1.5 57L23 56q5 12 7 20q-5 14-19 13q-8-1-9.5-5z"], core: ["M1.5 92h11.5v12H1.5z", "M1.5 106.5h12v12h-12z", "M1.5 121h12q0 12-4 19h-8z", "M16 91q9-1 12-7q0 20-3 34q0 12 3 22l-12 2q-1-26 0-51z"],
+  thighs: ["M30 146q10 24 6 59q-3 17-9 21q-5-16-5-36q-2-25 8-44z", "M6 165q13-6 20-14q-8 22-6 46q1 17 3 29q-9 0-11-14q-6-22-6-47z"], "": ["M0 34h6.5v9L0 47z", "M0 48l7-4q5 7 16 9l-23 1z", ARM, ...LIMBS, "M1.5 143l15 1l10 3q-8 11-21 16l-4-5z", ...LEG] };
+const BACK = { shoulders: [DELT], triceps: [ARM], core: ["M1.5 124l19-4q1 12 6 19l-25 3z"], glutes: ["M1.5 145l26-3q8 14 5 28q-14 9-31 3z"], hamstrings: ["M4 178q14 4 29-3q4 25-2 51q-10 4-18-2q-8-23-9-46z"], "": ["M0 34h6.5v9.5L0 44.5z", "M1.5 46l6-1q5 7 16 10q6 15 5 29q-2 18-8 33l-19 4z", ...LIMBS, ...LEG] };
+export const GREENS = [["#5b7180", "Not yet"], ["#a8dcbf", "A little"], ["#4fbf86", "2 sets or more"], ["#1f9d5f", "5 sets or more"]];
+export const UNRANKED = "#43d68a";
+
+/* `colours` paints by rank instead of by sets, and `lately` puts a white line round what was trained this week. */
+export function bodyMap(sum, when = "this week", colours = null, lately = null) {
+  const shade = m => colours ? colours[m]?.colour || (sum[m] ? UNRANKED : GREENS[0][0]) : GREENS[sum[m] <= 0 ? 0 : sum[m] < 2 ? 1 : sum[m] < 5 ? 2 : 3][0];
+  const words = colours ? Object.keys(MUSCLES).filter(m => sum[m]).map(m => `${MUSCLES[m].toLowerCase()} ${colours[m]?.name || "trained, no rank yet"}`).join(", ") : Object.entries(sum).filter(([, n]) => n > 0).map(([m]) => MUSCLES[m].toLowerCase()).join(", ");
+  const half = parts => Object.entries(parts).map(([m, paths]) => `<g fill="${m ? shade(m) : "#36495a"}"${m && lately?.[m] ? ' stroke="#fff" stroke-width="1.8"' : ""}>${paths.map(d => `<path d="${d}"/>`).join("")}</g>`).join("");
+  const body = (x, parts) => `<g transform="translate(${x} 6)"><ellipse cy="20" rx="12.5" ry="16" fill="#36495a"/>${half(parts)}<g transform="scale(-1 1)">${half(parts)}</g></g>`;
+  return `<svg viewBox="0 0 264 344" role="img" aria-label="${colours ? "Strength rank" : `Trained ${when}`}: ${words || "nothing yet"}">${body(64, FRONT)}${body(200, BACK)}<g font-family="Hind" font-size="15" fill="#c3ced5" text-anchor="middle"><text x="64" y="338">Front</text><text x="200" y="338">Back</text></g></svg>`;
 }
 const PLATE = ["#f3b90c", "#f3b90c", "#1c4e9d", "#c22f25"];
 export function badgeArt(b) {

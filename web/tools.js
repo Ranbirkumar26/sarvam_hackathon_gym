@@ -2,7 +2,7 @@
 import { MISTAKES, shows } from "./poses.js";
 import { all, card, daysIn, monday, records, streak } from "./progress.js";
 import { LESSONS } from "./lessons.js";
-import { GREENS, MUSCLES, WORKS, badgeArt, badges, bodyMap, fresh, rested, strong, trained } from "./badges.js";
+import { GREENS, MUSCLES, UNRANKED, WORKS, badgeArt, badges, bodyMap, fresh, rested, strong, trained } from "./badges.js";
 import { TIERS, clean, known, medal, next, ranks, risen } from "./ranks.js";
 import { face } from "./coaches.js";
 
@@ -205,27 +205,37 @@ const lower = lift => app.info.exercises[lift].toLowerCase();
 /* The ranks as plain numbers, for the coach to talk about. */
 export const strength = () => Object.fromEntries(Object.entries(ranks(all(), me()).lifts).map(([l, r]) => [l, { score: r.score, weight: r.set.weight || 0, reps: r.reps }]));
 
-/* The small panel under the camera. */
+/* Every tier with its colour. The ones on the body stand out. */
+function tierKey(box, by, ever) {
+  const have = new Set(Object.values(by)), bit = (colour, text, on) => { const s = make("span", "", { className: on ? "on" : "" }), dot = make("i"); dot.style.background = colour; s.append(dot, text); return s; };
+  box.replaceChildren(...TIERS.map(t => bit(t.colour, t.name, have.has(t))), ...(Object.keys(MUSCLES).some(m => ever[m] && !by[m]) ? [bit(UNRANKED, "Trained, no rank yet", true)] : []));
+}
+
+/* The panel under the camera. */
 export function mine() {
   const past = all(), sum = trained(past), done = Object.keys(sum).filter(m => sum[m] >= 1).map(m => MUSCLES[m].toLowerCase()), r = ranks(past, me());
-  $("mineMap").innerHTML = bodyMap(sum);
-  $("mineText").textContent = done.length ? `Trained this week: ${done.join(", ")}.` : past.length ? "Nothing trained yet this week." : "They light up here as you train. Clean reps and weight earn ranks and badges.";
+  const ever = trained(past, undefined, true), by = strong(r.lifts);
+  $("mineMap").innerHTML = bodyMap(ever, "", by, sum);
+  tierKey($("mineKey"), by, ever);
+  $("mineText").textContent = done.length ? `Trained this week: ${done.join(", ")}.` : past.length ? "Nothing trained yet this week." : "Train, and each muscle lights up in the colour of its rank.";
+  const bare = past.length && !known(me()); $("mineOpen").textContent = bare ? "Add my body weight to get ranks" : "See muscles, ranks and badges"; $("mineHint").hidden = !done.length;
   $("mineRanks").replaceChildren(...(r.tier ? [["Overall", r], ...Object.entries(r.lifts).map(([l, x]) => [app.info.exercises[l], x])] : []).map(([name, x]) => { const li = make("li"); li.innerHTML = medal(x.tier); li.append(make("strong", x.tier.name), make("small", name)); return li; }));
 }
 
-let map = "week";
+let map = "rank";
 function showMuscles(past, r) {
   const ever = map === "ever", sum = trained(past, undefined, ever), days = rested(past), by = strong(r.lifts), week = trained(past);
   for (const b of $("mapViews").children) b.setAttribute("aria-pressed", b.dataset.map === map);
-  $("bodyMap").innerHTML = bodyMap(sum, ever ? "since you started" : "this week", map === "rank" ? by : null);
+  $("bodyMap").innerHTML = map === "rank" ? bodyMap(trained(past, undefined, true), "", by, week) : bodyMap(sum, ever ? "since you started" : "this week");
   $("muscles").replaceChildren(...Object.entries(MUSCLES).map(([m, name]) => {
     const on = map === "rank" ? by[m] : sum[m], li = make("li", "", { className: on ? "" : "none" }), words = make("strong", name);
     if (days[m] !== undefined) words.append(make("small", ` ${ago(days[m])}`));
     li.append(words, make("span", map === "rank" ? by[m]?.name || "no rank yet" : !sum[m] ? "not yet" : sum[m] < 1 ? "helped" : one(sum[m], "set")));
     return li;
   }));
-  const seenTiers = TIERS.filter(t => Object.values(by).includes(t));
-  $("mapKey").replaceChildren(...(map === "rank" ? seenTiers.map(t => [t.colour, t.name]) : GREENS).map(([c, text]) => { const s = make("span"), dot = make("i"); dot.style.background = c; s.append(dot, text); return s; }));
+  $("mapHint").hidden = map !== "rank" || !Object.values(week).some(Boolean);
+  if (map === "rank") tierKey($("mapKey"), by, trained(past, undefined, true));
+  else $("mapKey").replaceChildren(...GREENS.map(([c, text]) => { const s = make("span", "", { className: "on" }), dot = make("i"); dot.style.background = c; s.append(dot, text); return s; }));
   // The first lift whose main muscles have had nothing this week, if they've also had two days off.
   const lift = Object.keys(WORKS).find(l => Object.entries(WORKS[l]).every(([m, k]) => k < 1 || !week[m] && (days[m] ?? 9) >= 2));
   const names = lift && Object.keys(WORKS[lift]).filter(m => WORKS[lift][m] === 1).map(m => MUSCLES[m].toLowerCase()).join(" and "), last = lift && past.findLast(s => s.lift === lift);
@@ -358,7 +368,7 @@ export function setUp(lent) {
   const size = () => { const kg = +$("myKg").value; app.keep.set("my kg", kg >= 30 && kg <= 250 ? kg : ""); app.keep.set("my group", $("myWith").value); showProgress(); mine(); };
   $("myKg").onchange = $("myWith").onchange = size;
   for (const b of $("mapViews").children) b.onclick = () => { map = b.dataset.map; showProgress(); };
-  $("mineOpen").onclick = () => { open("progress"); $("musclesBox").scrollIntoView({ block: "start" }); };
+  $("mineOpen").onclick = () => { open("progress"); const bare = !known(me()) && all().length; $(bare ? "strength" : "musclesBox").scrollIntoView({ block: "start" }); if (bare) $("myKg").focus(); };
   $("share").onclick = () => share(false); $("download").onclick = () => share(true);
   for (const b of $("views").querySelectorAll("[data-view]")) b.onclick = () => theStage?.view(b.dataset.view);
   $("turnPlay").onclick = () => { walk(false); const on = $("turnPlay").textContent === "Play"; $("turnPlay").textContent = on ? "Pause" : "Play"; theStage?.play(on); };

@@ -1,8 +1,8 @@
 /* Strength ranks, 1 to 1000, from the weight, the clean reps and the lifter's own size. All of it is worked out in this browser.
    The steps are Epley's estimate of a best single, then body size, then a table for each lift. The tables are this app's own,
    drawn from common gym strength levels. They are a yardstick, not a standard from any federation. */
-export const TIERS = [["Wood", 1, "#8a5a34"], ["Bronze", 200, "#b0602b"], ["Silver", 300, "#8796a0"], ["Gold", 400, "#f3b90c"], ["Platinum", 500, "#2f8f8a"],
-  ["Diamond", 600, "#2f86d6"], ["Champion", 700, "#c22f25"], ["Titan", 800, "#5a3f9e"], ["Olympian", 900, "#14212b"]].map(([name, from, colour], i) => ({ name, from, colour, n: i + 1 }));
+export const TIERS = [["Wood", 1, "#94694a"], ["Bronze", 200, "#d67f3c"], ["Silver", 300, "#aebbc4"], ["Gold", 400, "#f3b90c"], ["Platinum", 500, "#2fa69d"],
+  ["Diamond", 600, "#3b93e6"], ["Champion", 700, "#dc3b30"], ["Titan", 800, "#8a63d8"], ["Olympian", 900, "#e250a4"]].map(([name, from, colour], i) => ({ name, from, colour, n: i + 1 }));
 const SIZE = { men: 75, women: 60 };       // the body weight each table was written for
 /* Best single, as a multiple of body weight, for a score of 200, 300 and so on to 1000. */
 const TABLE = {
@@ -72,6 +72,6 @@ export function risen(before, after, me) {
 
 /* A six-sided medal with the tier's number, 1 to 9. */
 export function medal(t) {
-  const c = t?.colour || "#dfe5e8", ink = !t ? "#4a5b67" : t.name === "Gold" || t.name === "Silver" ? "#14212b" : t.name === "Olympian" ? "#f3b90c" : "#fff";
+  const c = t?.colour || "#dfe5e8", ink = !t ? "#4a5b67" : ["Bronze", "Silver", "Gold", "Platinum"].includes(t.name) ? "#14212b" : "#fff";
   return `<svg viewBox="0 0 80 88" aria-hidden="true"><path d="M40 2l36 21v42L40 86 4 65V23z" fill="${c}"/><path d="M40 11l28 16.500v33L40 77 12 60.500v-33z" fill="none" stroke="${ink}" stroke-opacity=".5" stroke-width="2"/><text x="40" y="57" text-anchor="middle" font-family="Khand" font-weight="700" font-size="38" fill="${ink}">${t?.n || "?"}</text></svg>`;
 }
