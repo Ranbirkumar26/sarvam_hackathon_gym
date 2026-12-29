@@ -72,11 +72,31 @@
     <p id="daysText"></p>
     <p><label>My goal is <select id="daysGoal"><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select> days a week</label></p>
     <div id="bestBox"><h2>Best sets</h2><ul class="rows" id="best"></ul></div>
-    <h2>Muscles this week</h2>
-    <div class="muscles"><div id="bodyMap"></div><ul class="rows" id="muscles"></ul></div>
-    <small class="fine">Counted from the sets kept in this browser. Rest days don't break anything.</small>
   </div>
   <div id="cardBox" hidden><canvas id="card" role="img"></canvas><div class="views"><button type="button" class="main" id="share">Share this set</button><button type="button" id="download">Download</button></div></div></div>
+
+  <div class="halves"><div id="musclesBox">
+    <h2>Muscles you've trained</h2>
+    <div class="views" id="mapViews" role="group" aria-label="What the body map shows"><button type="button" data-map="week">This week</button><button type="button" data-map="ever">Since you started</button><button type="button" data-map="rank">By strength</button></div>
+    <div class="muscles"><div id="bodyMap"></div><ul class="rows" id="muscles"></ul></div>
+    <p class="key" id="mapKey"></p>
+    <p id="mapNext"></p>
+    <small class="fine">Counted from the sets kept in this browser. Rest days don't break anything.</small>
+  </div>
+  <div id="strength">
+    <h2>Strength rank</h2>
+    <p class="me"><label>I weigh <input type="number" id="myKg" min="30" max="250" step="0.5" inputmode="decimal" placeholder="70"> kg</label> <label>Compare me with <select id="myWith"><option value="">choose</option><option value="men">men</option><option value="women">women</option></select></label></p>
+    <div id="overall" class="overall"></div>
+    <ul class="ranks" id="ranks"></ul>
+    <ol class="ladder" id="ladder" aria-label="All nine ranks"></ol>
+    <details class="how"><summary>How the score works</summary>
+      <ol><li>Your weight and clean reps give an estimated best single: weight × (1 + reps ÷ 30). Reps over 30 don't add more.</li>
+        <li>If every rep was clean and you told me how hard it felt, the reps you had left count too, up to four.</li>
+        <li>That is compared with your body weight. Bigger people lift less for each kilo they weigh, so the scale allows for it.</li>
+        <li>A table for each lift turns it into 1 to 1000. Overall, your best lift counts for half, the second for 30% and the third for 20%.</li></ol>
+      <p>Only reps the camera counted as clean score, so half reps don't help. The tables are our own estimate. Don't test a one-rep max alone: a clean set of five to eight ranks just as well.</p></details>
+    <small class="fine">Your body weight stays in this browser.</small>
+  </div></div>
   <h2>Badges</h2>
   <ul class="badges" id="badges"></ul>
 </section>
@@ -151,6 +171,7 @@
 
 <div class="under">
   <div class="week" id="week" hidden><p id="weekText"></p><button id="checkin" class="tool" hidden>Start my weekly check-in</button></div>
+  <section class="mine" id="mine" aria-label="Your muscles and strength"><div id="mineMap"></div><div class="mineWords"><h2>Your muscles</h2><p id="mineText"></p><button type="button" class="tool" id="mineOpen">See muscles, ranks and badges</button></div><ul class="mineRanks" id="mineRanks"></ul></section>
   <ol class="reps" id="reps" aria-label="Reps so far"></ol>
   <details class="safety" id="safetyBox">
     <summary>You and your safety contact</summary>

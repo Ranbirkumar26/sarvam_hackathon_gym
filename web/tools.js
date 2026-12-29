@@ -2,7 +2,8 @@
 import { MISTAKES, shows } from "./poses.js";
 import { all, card, daysIn, monday, records, streak } from "./progress.js";
 import { LESSONS } from "./lessons.js";
-import { MUSCLES, badgeArt, badges, bodyMap, fresh, trained } from "./badges.js";
+import { GREENS, MUSCLES, WORKS, badgeArt, badges, bodyMap, fresh, rested, strong, trained } from "./badges.js";
+import { TIERS, clean, known, medal, next, ranks, risen } from "./ranks.js";
 import { face } from "./coaches.js";
 
 const $ = id => document.getElementById(id);
@@ -124,11 +125,15 @@ export function setDone(set, fault) {
     showBar(session.rest);
   }
   latest = set;
-  const past = all(), days = goal(), won = fresh(badges(past.slice(0, -1), days), badges(past, days));
+  const past = all(), days = goal(), old = past.slice(0, -1), won = fresh(badges(old, days, undefined, me()), badges(past, days, undefined, me()));
   const mistake = fault && shows(set.lift, fault);
-  $("after").replaceChildren(...won.map(b => make("button", `New badge: ${b.name}${b.level ? ` ${b.face}` : ""}`, { type: "button", className: "plain won", onclick: () => { open("progress"); $("badges").scrollIntoView({ block: "center" }); } })),
+  const toRank = () => { open("progress"); $("strength").scrollIntoView({ block: "center" }); };
+  $("after").replaceChildren(...risen(old, past, me()).map(r => make("button", `New rank: ${app.info.exercises[r.lift]} ${r.tier.name}, ${r.score}`, { type: "button", className: "plain won", onclick: toRank })),
+    ...(!known(me()) && set.weight ? [make("button", "Get your strength rank for this set", { type: "button", className: "plain won", onclick: () => { toRank(); $("myKg").focus(); } })] : []),
+    ...won.map(b => make("button", `New badge: ${b.name}${b.level ? ` ${b.face}` : ""}`, { type: "button", className: "plain won", onclick: () => { open("progress"); $("badges").scrollIntoView({ block: "center" }); } })),
     make("button", "Share this set", { type: "button", className: "plain", onclick: () => { open("progress"); $("cardBox").scrollIntoView({ block: "nearest" }); } }),
     ...(mistake ? [make("button", `Show me how to fix it: ${MISTAKES[set.lift][mistake].name.toLowerCase()}`, { type: "button", className: "plain", onclick: () => { picked = mistake; open("form"); $("tool-form").scrollIntoView({ block: "nearest" }); } })] : []));
+  mine();
   if (!$("tool-progress").hidden) showProgress();
 }
 
@@ -194,16 +199,67 @@ function showMeal() {
 
 /* Progress. */
 let latest = null;
+const me = () => ({ kg: +app.keep.get("my kg") || 0, with: app.keep.get("my group") || "" });
+const ago = n => n === undefined ? "" : n === 0 ? "today" : n === 1 ? "yesterday" : `${n} days ago`;
+const lower = lift => app.info.exercises[lift].toLowerCase();
+/* The ranks as plain numbers, for the coach to talk about. */
+export const strength = () => Object.fromEntries(Object.entries(ranks(all(), me()).lifts).map(([l, r]) => [l, { score: r.score, weight: r.set.weight || 0, reps: r.reps }]));
+
+/* The small panel under the camera. */
+export function mine() {
+  const past = all(), sum = trained(past), done = Object.keys(sum).filter(m => sum[m] >= 1).map(m => MUSCLES[m].toLowerCase()), r = ranks(past, me());
+  $("mineMap").innerHTML = bodyMap(sum);
+  $("mineText").textContent = done.length ? `Trained this week: ${done.join(", ")}.` : past.length ? "Nothing trained yet this week." : "They light up here as you train. Clean reps and weight earn ranks and badges.";
+  $("mineRanks").replaceChildren(...(r.tier ? [["Overall", r], ...Object.entries(r.lifts).map(([l, x]) => [app.info.exercises[l], x])] : []).map(([name, x]) => { const li = make("li"); li.innerHTML = medal(x.tier); li.append(make("strong", x.tier.name), make("small", name)); return li; }));
+}
+
+let map = "week";
+function showMuscles(past, r) {
+  const ever = map === "ever", sum = trained(past, undefined, ever), days = rested(past), by = strong(r.lifts), week = trained(past);
+  for (const b of $("mapViews").children) b.setAttribute("aria-pressed", b.dataset.map === map);
+  $("bodyMap").innerHTML = bodyMap(sum, ever ? "since you started" : "this week", map === "rank" ? by : null);
+  $("muscles").replaceChildren(...Object.entries(MUSCLES).map(([m, name]) => {
+    const on = map === "rank" ? by[m] : sum[m], li = make("li", "", { className: on ? "" : "none" }), words = make("strong", name);
+    if (days[m] !== undefined) words.append(make("small", ` ${ago(days[m])}`));
+    li.append(words, make("span", map === "rank" ? by[m]?.name || "no rank yet" : !sum[m] ? "not yet" : sum[m] < 1 ? "helped" : one(sum[m], "set")));
+    return li;
+  }));
+  const seenTiers = TIERS.filter(t => Object.values(by).includes(t));
+  $("mapKey").replaceChildren(...(map === "rank" ? seenTiers.map(t => [t.colour, t.name]) : GREENS).map(([c, text]) => { const s = make("span"), dot = make("i"); dot.style.background = c; s.append(dot, text); return s; }));
+  // The first lift whose main muscles have had nothing this week, if they've also had two days off.
+  const lift = Object.keys(WORKS).find(l => Object.entries(WORKS[l]).every(([m, k]) => k < 1 || !week[m] && (days[m] ?? 9) >= 2));
+  const names = lift && Object.keys(WORKS[lift]).filter(m => WORKS[lift][m] === 1).map(m => MUSCLES[m].toLowerCase()).join(" and "), last = lift && past.findLast(s => s.lift === lift);
+  $("mapNext").replaceChildren(...(lift ? [`Not trained this week: ${names}. `, make("button", `Set up ${lower(lift)}`, { type: "button", className: "link", onclick: () => { app.setUp({ lift, reps: last?.target || 8, weight: last?.weight || 0 }); close(); $("setup").scrollIntoView({ block: "nearest" }); } })] : [past.length ? "Every main muscle group has had work this week, or is still resting." : ""]));
+}
+
+function showRanks(r) {
+  const mine = me(), ready = known(mine);
+  if (document.activeElement !== $("myKg")) $("myKg").value = mine.kg || "";
+  $("myWith").value = mine.with;
+  const box = $("overall");
+  box.innerHTML = medal(r.tier);
+  const words = make("div"), up = r.tier && TIERS[r.tier.n];
+  words.append(make("strong", r.tier ? r.tier.name : "No rank yet"), make("p", !ready ? "Add your body weight and who to compare with. Your past sets are then ranked." : !r.tier ? "Do a set on camera with the weight filled in." : `${r.score} of 1000 overall. ${up ? `${up.from - r.score} to ${up.name}.` : ""}${Object.keys(r.lifts).length < 3 ? " Ranking all three lifts raises it." : ""}`));
+  if (r.tier) { const bar = make("progress", "", { max: 1, value: up ? (r.score - r.tier.from) / (up.from - r.tier.from) : 1 }); bar.setAttribute("aria-label", up ? `Progress to ${up.name}` : "Top rank"); words.append(bar); }
+  box.append(words);
+  $("ranks").replaceChildren(...(ready ? Object.keys(WORKS) : []).map(l => {
+    const x = r.lifts[l], li = make("li"), text = make("div");
+    li.innerHTML = medal(x?.tier);
+    text.append(make("strong", app.info.exercises[l]), make("p", x ? `${x.tier.name}, ${x.score}. ${x.set.weight ? `${x.set.weight} kg, ${one(clean(x.set), "clean rep")}${x.reps > clean(x.set) ? ` and ${x.reps - clean(x.set)} left` : ""}. Best single about ${Math.round(x.single)} kg.` : `${one(x.reps, "clean rep")} with no weight.`}` : l === "squat" ? "Not ranked yet." : "Not ranked yet. Fill in the weight before your set."));
+    if (x) text.append(make("small", next(l, x, mine)));
+    li.append(text); return li;
+  }));
+  $("ladder").replaceChildren(...TIERS.map((t, i) => { const on = r.tier === t, li = make("li", "", { className: on ? "on" : "" }); li.innerHTML = medal(t); li.append(make("strong", t.name), make("small", TIERS[i + 1] ? `${t.from}–${TIERS[i + 1].from - 1}` : `${t.from}+`)); if (on) li.setAttribute("aria-current", "true"); return li; }));
+}
 const goal = () => +app.keep.get("days goal") || 3;
 function showProgress() {
   const past = all(), aim = goal(), week = monday(Date.now()), days = daysIn(past, week), weeks = streak(past, aim);
   $("days").replaceChildren(..."Mon Tue Wed Thu Fri Sat Sun".split(" ").map((d, i) => { const li = make("li", d, { className: days.has(i) ? "on" : "" }); if (days.has(i)) li.append(make("span", " trained", { className: "unseen" })); return li; }));
   $("daysText").textContent = `${days.size} of ${aim} days this week. ${weeks ? `${one(weeks, "week")} in a row on target.` : days.size ? `${one(aim - days.size, "more day")} to reach your goal.` : "Your first set starts it."}`;
   $("daysGoal").value = aim;
-  const sum = trained(past);
-  $("bodyMap").innerHTML = bodyMap(sum);
-  $("muscles").replaceChildren(...Object.entries(MUSCLES).map(([m, name]) => { const li = make("li", "", { className: sum[m] ? "" : "none" }); li.append(make("strong", name), make("span", !sum[m] ? "not yet" : sum[m] < 1 ? "helped" : one(sum[m], "set"))); return li; }));
-  $("badges").replaceChildren(...badges(past, aim).map(b => { const li = make("li", "", { className: b.earned ? "won" : "" }); li.innerHTML = badgeArt(b); li.append(make("strong", b.name), make("small", b.how), make("span", b.earned ? "Earned" : "Not earned yet", { className: "unseen" })); return li; }));
+  const r = ranks(past, me());
+  showMuscles(past, r); showRanks(r);
+  $("badges").replaceChildren(...badges(past, aim, undefined, me()).map(b => { const li = make("li", "", { className: b.earned ? "won" : "" }); li.innerHTML = badgeArt(b); li.append(make("strong", b.name), make("small", b.how), make("span", b.earned ? "Earned" : "Not earned yet", { className: "unseen" })); return li; }));
   const best = Object.entries(records(past));
   $("best").replaceChildren(...best.map(([lift, s]) => { const li = make("li"); li.append(make("strong", app.info.exercises[lift]), make("span", s.weight ? `${s.weight} kg × ${s.done}` : one(s.done, "rep"))); return li; }));
   $("bestBox").hidden = !best.length;
@@ -214,8 +270,8 @@ function showProgress() {
 let picture = null;
 async function drawCard(set, past) {
   const top = records(past)[set.lift], record = top && top.done === set.done && top.weight === set.weight && past.filter(s => s.lift === set.lift).length > 1;
-  const name = app.info.exercises[set.lift];
-  picture = await card($("card"), set, name, record ? "My best so far" : "");
+  const name = app.info.exercises[set.lift], mark = ranks(past, me()).lifts[set.lift];
+  picture = await card($("card"), set, name, [record ? "My best so far" : "", mark?.set.source === set.source ? `Strength rank: ${mark.tier.name}, ${mark.score}` : ""].filter(Boolean).join(". "));
   $("card").setAttribute("aria-label", `${name}, ${set.weight ? `${set.weight} kg, ` : ""}${one(set.done, "rep")}, effort ${set.rpe} of 10`);
 }
 async function share(download) {
@@ -299,6 +355,10 @@ export function setUp(lent) {
   $("mealMic").onclick = () => speakInto("ate", "mealNote", $("mealMic"), eat);
   $("mealPhoto").onchange = e => { const f = e.target.files[0]; e.target.value = ""; photo(f); };
   $("daysGoal").onchange = () => { app.keep.set("days goal", $("daysGoal").value); showProgress(); };
+  const size = () => { const kg = +$("myKg").value; app.keep.set("my kg", kg >= 30 && kg <= 250 ? kg : ""); app.keep.set("my group", $("myWith").value); showProgress(); mine(); };
+  $("myKg").onchange = $("myWith").onchange = size;
+  for (const b of $("mapViews").children) b.onclick = () => { map = b.dataset.map; showProgress(); };
+  $("mineOpen").onclick = () => { open("progress"); $("musclesBox").scrollIntoView({ block: "start" }); };
   $("share").onclick = () => share(false); $("download").onclick = () => share(true);
   for (const b of $("views").querySelectorAll("[data-view]")) b.onclick = () => theStage?.view(b.dataset.view);
   $("turnPlay").onclick = () => { walk(false); const on = $("turnPlay").textContent === "Play"; $("turnPlay").textContent = on ? "Pause" : "Play"; theStage?.play(on); };

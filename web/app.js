@@ -389,7 +389,7 @@ function felt(n) {
   const old = +store.get(`effort ${lift}`) || 0, off = n - effort;
   const now = Math.max(-3, Math.min(3, old + off / 2));
   store.set(`effort ${lift}`, now.toFixed(2));
-  remember({ lift, weight: weight(), source, rpe: n });
+  remember({ lift, weight: weight(), source, rpe: n, felt: n }); tools.mine();
   if (lastSet) lastSet.rpe = n;
   asking = false;
   $("feel").hidden = true;
@@ -720,7 +720,7 @@ async function heard(text, said, aloud) {
   let answer;
   try {
     const r = await fetch("api/talk", { method: "POST", headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout(90000), body: JSON.stringify({
-      text, history: history_.slice(0, -1).map(h => ({ who: h.who, text: h.english || h.text })), goal: $("goal").value, food: $("food").value, last: lastSet, plan: myPlan, coach: lang }) });
+      text, history: history_.slice(0, -1).map(h => ({ who: h.who, text: h.english || h.text })), goal: $("goal").value, food: $("food").value, last: lastSet, plan: myPlan, coach: lang, strength: tools.strength() }) });
     answer = await r.json();
     if (!r.ok) throw new Error(answer.error);
     if (answer.heard_as) mine.english = answer.heard_as;
@@ -754,8 +754,9 @@ async function replied(answer, aloud) {
 let week = null;
 async function showWeek() {
   const all = sets();
+  tools.mine();
   try {
-    const r = await fetch("api/my-week", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sets: all.map(({ source: _, marks: __, ...s }) => s) }) });
+    const r = await fetch("api/my-week", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sets: all.map(({ source: _, marks: __, felt: ___, ...s }) => s) }) });
     if (!r.ok) return;
     week = await r.json();
   } catch { return; }
@@ -934,7 +935,7 @@ $("weight").value = store.get(`weight ${lift}`) || "";
 $("weight").onchange = () => { store.set(`weight ${lift}`, weight() || ""); suggest(); };
 let typing;
 $("weight").oninput = () => { clearTimeout(typing); typing = setTimeout(suggest, 350); };     // once they pause, not on every key
-$("forget").onclick = () => { forget(); suggest(); };
+$("forget").onclick = () => { forget(); suggest(); showWeek(); };
 $("setup").onsubmit = e => e.preventDefault();
 $("feel").append(...[5, 6, 7, 8, 9, 10].map(n => Object.assign(document.createElement("button"), { textContent: n, onclick: () => felt(n) })));
 const kept = store.get("language"); if (info.languages[kept]) $("lang").value = lang = kept;

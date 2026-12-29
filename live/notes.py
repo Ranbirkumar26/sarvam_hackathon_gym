@@ -27,7 +27,7 @@ QUESTIONS = {
                 "criteria": {"true": "Joint, sharp, lasting or unexplained pain, an injury, an illness or a pregnancy",
                              "false": "Ordinary muscle soreness, tiredness, or a question with no symptom"}},
     "gym": {"type": "noul", "instructions": "Would a gym coach be expected to talk about this with a client?",
-            "criteria": {"true": "Exercise, technique, training plans, the client's last set, food and nutrition, body weight, sleep, soreness, tiredness, rest days, "
+            "criteria": {"true": "Exercise, technique, training plans, the client's last set, their strength rank or badges in this app, food and nutrition, body weight, sleep, soreness, tiredness, rest days, "
                                  "recovery, motivation, a greeting, thanks, or a short follow-up",
                          "false": "News, sport results, coding, homework, politics, films, travel, or anything else unrelated to training"}},
 }

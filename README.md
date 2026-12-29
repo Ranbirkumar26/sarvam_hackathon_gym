@@ -30,7 +30,9 @@ Press **Use the camera** and put the phone or laptop where it can see your whole
 - **Show me how.** The same rep done right and wrong, side by side in 3D, for the nine mistakes the camera looks for most. After a set, one button opens the mistake you made.
 - **Progress.** Days this week, weeks in a row on target, your best sets, and a picture of any set to share, with a green or red plate for every rep. It all stays in your browser.
 - **Learn the lift.** Setup, steps, breathing and muscles for each exercise. Tap a step and both 3D figures hold that moment.
-- **Muscles and badges.** A body map of the week, and badges for clean reps, fixing a mistake and resting well. None of them reward training every day.
+- **Muscles.** A body map of what you trained this week, since you started, or by strength, with when each muscle last worked and what to train next.
+- **Strength ranks.** Nine ranks, Wood to Olympian, from your weight, clean reps and body weight. Only reps the camera judged clean count. The estimated best single uses Epley's formula; the tables for each lift are our own estimate (`web/ranks.js`).
+- **Badges.** For clean reps, total weight lifted, lifting your own body weight, fixing a mistake and resting well. None of them reward training every day.
 - **Big screen.** The camera fills the page, with the count, the call and the rest timer large enough to read from across the room. The alarm still covers it.
 - **A four-step tour** on the first visit, with a practice run of "Are you okay?".
 - **Pick your coach.** Bade Bhaiya teases you, Principal Ma'am marks your set like an exam, Padosi Aunty compares you with Sharma ji's son, and the Station Announcer calls your next rep, in Hindi and English. Form corrections and safety lines stay plain with every coach.

@@ -3,7 +3,7 @@ import { sets } from "./history.js";
 
 const DAY = 86400000;
 export const LINK = "agla-rep.onrender.com";
-const dayOf = t => { const d = new Date(t); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
+export const dayOf = t => { const d = new Date(t); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
 export const monday = t => { const d = new Date(dayOf(t)); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return d.getTime(); };
 const before = (week, n) => { const d = new Date(week); d.setDate(d.getDate() - 7 * n); return d.getTime(); };
 

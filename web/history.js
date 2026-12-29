@@ -4,7 +4,14 @@ const KEY = "sets", KEEP = 200;
 export function sets() {
   try { const all = JSON.parse(localStorage.getItem(KEY)); return Array.isArray(all) ? all : []; } catch { return []; }
 }
-const save = all => { try { localStorage.setItem(KEY, JSON.stringify(all.slice(-KEEP))); } catch { /* storage is off */ } };
+/* When the list is full the oldest set goes, unless it is the strongest one of its lift. */
+function trim(all) {
+  const best = {}, power = s => (s.weight || 0) * (1 + s.done / 30) || s.done / 1000;
+  for (const s of all) if (!best[s.lift] || power(s) > power(best[s.lift])) best[s.lift] = s;
+  let over = all.length - KEEP;
+  return over <= 0 ? all : all.filter(s => over <= 0 || best[s.lift] === s || over-- <= 0);
+}
+const save = all => { try { localStorage.setItem(KEY, JSON.stringify(trim(all))); } catch { /* storage is off */ } };
 export const forget = () => save([]);
 
 /* Adds a set, or updates it when it is the same video again. */

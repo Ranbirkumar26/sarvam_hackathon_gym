@@ -19,6 +19,7 @@ FAULT_WORDS = {"partial": "came down so little it didn't count", "uneven": "one 
                "knees": "knees caving in", "hips": "hips rising before the chest", "lean": "back tipping too far forward",
                "lockout": "arms not straight at the top", "shallow": "not low enough", "fast": "dropping too fast"}
 MAX_WORDS, MAX_TURNS, MAX_TEXT = 70, 6, 400
+TIERS = ("Wood", "Bronze", "Silver", "Gold", "Platinum", "Diamond", "Champion", "Titan", "Olympian")      # the same nine as web/ranks.js
 LOWEST_KCAL = 1500      # the coach never says a daily total below this; that is for a dietitian
 
 SYSTEM = """You are Agla Rep, a gym coach talking out loud to someone between sets.
@@ -50,6 +51,7 @@ class Turn:
     last: dict | None = None
     language: str = ""
     plan: dict | None = None
+    strength: dict = field(default_factory=dict)
 
     @classmethod
     def read(cls, body: dict) -> "Turn":
@@ -66,7 +68,7 @@ class Turn:
                  for h in history[-MAX_TURNS:] if isinstance(h, dict) and _clean(h.get("text"), MAX_TEXT)]
         last = body.get("last")
         return cls(text, turns, goal, food, _last(last) if last else None, language,
-                   tidy_plan(body["plan"]) if body.get("plan") else None)
+                   tidy_plan(body["plan"]) if body.get("plan") else None, _strength(body.get("strength")))
 
 
 def _clean(text: object, most: int) -> str:
@@ -86,6 +88,22 @@ def _last(d: dict) -> dict:
     return {"lift": d["lift"], "done": done, "target": target, "rpe": rpe, "faults": faults}
 
 
+def _strength(d: object) -> dict:
+    """The ranks that the page worked out: a score, a weight and reps for each lift, all numbers."""
+    if not d:
+        return {}
+    if not isinstance(d, dict) or not set(d) <= set(EXERCISES):
+        raise ValueError("not ranks")
+    out = {lift: (int(r["score"]), float(r["weight"]), int(r["reps"])) for lift, r in d.items()}
+    if not all(1 <= s <= 1000 and 0 <= w <= 500 and 1 <= n <= 30 for s, w, n in out.values()):
+        raise ValueError("not ranks")
+    return out
+
+
+def tier(score: int) -> str:
+    return TIERS[max(0, min(len(TIERS), score // 100) - 1)]
+
+
 def facts(turn: Turn) -> str:
     out = []
     if turn.goal:
@@ -98,6 +116,10 @@ def facts(turn: Turn) -> str:
                    f"effort about {d['rpe']:g} out of 10.")
         out.append("Form problems: " + "; ".join(f"{FAULT_WORDS[k]} in {v} reps" for k, v in d["faults"].items()) + "."
                    if d["faults"] else "No form problems seen.")
+    if turn.strength:
+        out.append("Strength ranks in this app, from their best sets: " + "; ".join(
+            f"{EXERCISES[k].lower()} {tier(s)}, {s} of 1000" + (f" ({w:g} kg for {n} reps)" if w else " (no weight)") for k, (s, w, n) in turn.strength.items())
+            + ". The ranks go " + ", ".join(TIERS) + ".")
     if turn.plan and (plan := plan_facts(turn.plan)):
         out.append(plan)
     return " ".join(out) or "Nothing is known about this person yet."
