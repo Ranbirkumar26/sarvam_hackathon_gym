@@ -21,4 +21,5 @@ def test_every_name_on_a_page_is_used_once_and_exists(name):
     assert sorted(ids) == sorted(set(ids))
     if name == "index":
         code = "".join((web / f"{f}.js").read_text(encoding="utf-8") for f in ("app", "tools", "kit", "parents", "clipview", "big", "alarm", "own"))
-        assert not set(re.findall(r'\$\("([A-Za-z]+)"\)', code)) - set(ids)
+        made = {"mealTip", "walk"}      # these are added by the page itself
+        assert not set(re.findall(r'\$\("([A-Za-z]+)"\)', code)) - set(ids) - made
