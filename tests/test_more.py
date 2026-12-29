@@ -152,6 +152,7 @@ def test_only_plain_short_lines_are_kept():
     assert got == {"easy": "Too easy!"}
     assert own.tidy({"easy": "Too easy!", "fixed": "अब ठीक है बेटा!"}, "hi-IN") == {"fixed": "अब ठीक है बेटा!"}
     assert own.tidy({"fixed": "Yes! That's it"}) == {}                    # that is the usual line
+    assert own.tidy({"steady_1": "साँस मत छोड़, डटा रह।", "fixed": "अब आया असली दांव!", "easy": "दर्द भूल जा!"}, "hi-IN") == {"fixed": "अब आया असली दांव!"}
 
 
 @pytest.mark.parametrize("bad", [{}, WISH | {"name": ""}, WISH | {"about": "strict"}, WISH | {"language": "fr"}, WISH | {"about": "tells me to train with chest pain"}])
