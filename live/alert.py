@@ -26,7 +26,8 @@ REASONS = {
     "safe": "is okay now and stopped the alarm",
     "test": "is testing the alert. Nothing is wrong",
 }
-PER_HOUR = 6            # real alerts
+PER_HOUR = {"test": 5, "safe": 30}      # each kind is counted by itself, so tests and "I'm okay" never use up the room for a real alarm
+REAL_PER_HOUR = 20      # they all need the PIN, so this only stops a phone that has gone wrong
 TRIES_PER_HOUR = 10     # wrong PINs
 
 
@@ -79,7 +80,7 @@ class Alerts:
         self.clock = clock
         self.language = get("ALERT_LANGUAGE", "")
         self.local: dict[str, str] = {}     # the messages in the contact's language, by Mayura
-        self.sent: deque[float] = deque()
+        self.sent: dict[str, deque[float]] = {"test": deque(), "safe": deque(), "real": deque()}
         self.guesses = Guesses(clock)
 
     @property
@@ -101,9 +102,10 @@ class Alerts:
         if not self.ways or not self.guesses.right(pin, self.pin, asker):
             return {"sent": [], "failed": [], "preview": message(reason, self.who if not self.ways else "Your friend"),
                     "why": "not set up" if not self.ways else "this device isn't linked"}
-        if self._recent(self.sent) >= PER_HOUR + (reason == "safe") * 2:   # leave room to say it's over
+        kind = reason if reason in PER_HOUR else "real"
+        if self._recent(self.sent[kind]) >= PER_HOUR.get(kind, REAL_PER_HOUR):
             return {"sent": [], "failed": self.ways, "preview": text, "why": "too many alerts this hour"}
-        self.sent.append(self.clock())
+        self.sent[kind].append(self.clock())
         if self.local.get(reason):
             text = f"{self.local[reason]}\n\n{text}"
         ways = self.ways

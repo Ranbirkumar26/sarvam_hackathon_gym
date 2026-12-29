@@ -892,6 +892,7 @@ let week = null;
 async function showWeek() {
   const all = sets();
   tools.mine();
+  $("forget").hidden = !all.length;
   try {
     const r = await fetch("api/my-week", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sets: all.map(({ source: _, marks: __, felt: ___, ...s }) => s) }) });
     if (!r.ok) return;

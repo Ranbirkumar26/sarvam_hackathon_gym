@@ -125,19 +125,20 @@ def ours(headers) -> bool:
 
 SMALL, SLOWEST = 100_000, 60                    # bytes, and seconds to send any body
 uploads = asyncio.Semaphore(12)                # recordings and photos held in memory at once. A free host has 512 MB
-sending_now: dict[str, int] = defaultdict(int)  # and by one visitor: 3
+sending_now: dict[str, int] = defaultdict(int)  # and from one address: 6. A gym can share one
 
 
 async def read_body(request: Request, most: int) -> bytes | None:
     """None when it is too big, too slow, or stopped halfway."""
     try:
-        if int(request.headers.get("content-length") or 0) > most:
+        size = int(request.headers.get("content-length") or 0)
+        if size > most:
             return None
         async with asyncio.timeout(SLOWEST):
-            if most <= SMALL:
+            if most <= SMALL or 0 < size <= SMALL:
                 return await _read(request, most)
             who = visitor(request)
-            if sending_now[who] >= 3:
+            if sending_now[who] >= 6:
                 return None
             sending_now[who] += 1
             try:

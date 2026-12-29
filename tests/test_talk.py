@@ -230,8 +230,12 @@ def test_pins_cannot_be_guessed_forever(phone):
 
 def test_alerts_are_limited_and_a_short_pin_turns_them_off(phone):
     async def go():
-        return [bool((await phone.send("test", "secret-pin"))["sent"]) for _ in range(8)]
-    assert asyncio.run(go()) == [True] * 6 + [False] * 2
+        tests = [bool((await phone.send("test", "secret-pin"))["sent"]) for _ in range(8)]
+        over = [bool((await phone.send("safe", "secret-pin"))["sent"]) for _ in range(8)]
+        return tests, over, [bool((await phone.send("stuck", "secret-pin"))["sent"]) for _ in range(22)]
+    tests, over, real = asyncio.run(go())
+    assert tests == [True] * 5 + [False] * 3 and all(over)
+    assert real == [True] * 20 + [False] * 2, "tests and false alarms leave room for a real one"
     phone.pin = "123"
     assert phone.ways == []
 
