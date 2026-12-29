@@ -217,7 +217,7 @@ export function mine() {
   const ever = trained(past, undefined, true), by = strong(r.lifts);
   $("mineMap").innerHTML = bodyMap(ever, "", by, sum);
   tierKey($("mineKey"), by, ever);
-  $("mineText").textContent = done.length ? `Trained this week: ${done.join(", ")}.` : past.length ? "Nothing trained yet this week." : "Train, and each muscle lights up in the colour of its rank.";
+  $("mineText").textContent = done.length ? `Trained this week: ${done.join(", ")}.` : past.length ? `Nothing yet since Monday. Your last set was ${ago(Math.min(...Object.values(rested(past))))}.` : "Train, and each muscle lights up in the colour of its rank.";
   const bare = past.length && !known(me()); $("mineOpen").textContent = bare ? "Add my body weight to get ranks" : "See muscles, ranks and badges"; $("mineHint").hidden = !done.length;
   $("mineRanks").replaceChildren(...(r.tier ? [["Overall", r], ...Object.entries(r.lifts).map(([l, x]) => [app.info.exercises[l], x])] : []).map(([name, x]) => { const li = make("li"); li.innerHTML = medal(x.tier); li.append(make("strong", x.tier.name), make("small", name)); return li; }));
 }

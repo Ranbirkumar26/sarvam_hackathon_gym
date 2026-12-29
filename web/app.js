@@ -761,7 +761,7 @@ async function showWeek() {
     week = await r.json();
   } catch { return; }
   const w = week.this_week;
-  $("weekText").textContent = !w.sets ? "Your week shows up here after your first set." : `This week: ${w.sets} ${w.sets === 1 ? "set" : "sets"} on ${w.training_days} ${w.training_days === 1 ? "day" : "days"}, ${w.reps} reps, ${w.clean_percent}% clean. ${week.next_step}`;
+  $("weekText").textContent = !w.sets ? sets().length ? "No sets in the last 7 days." : "Your week shows up here after your first set." : `Last 7 days: ${w.sets} ${w.sets === 1 ? "set" : "sets"} on ${w.training_days} ${w.training_days === 1 ? "day" : "days"}, ${w.reps} reps, ${w.clean_percent}% clean. ${week.next_step}`;
   $("checkin").hidden = !info.checkin;
   $("week").hidden = false;
   if (info.report && $("pin").value) fetch("api/week", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pin: $("pin").value, sets: all }) }).catch(() => {});
