@@ -22,6 +22,7 @@ from . import awake, commands, machine, meal, notes, own, parents, safety, sessi
 from .alert import REASONS, Alerts
 from .checkin import LONGEST, CheckIn
 from .cues import EXERCISES, LANGUAGES, LEVELS, SPOKEN, Cues, clips_for
+from .curl import CurlCoach
 from .engine import LiveCoach, Point
 from .health import PRODUCTS, breaker, log, times
 from .memory import Past, plan
@@ -190,7 +191,7 @@ async def live(ws: WebSocket, exercise: str = "squat", target: int = 8, level: s
 
 async def coaching(ws: WebSocket, exercise: str, target: int, level: str, adjust: float, before: Past | None, who: str) -> None:
     await ws.accept()
-    coach, cues = LiveCoach() if exercise == "squat" else PressCoach(exercise), Cues(exercise, target, level, adjust, before, who)
+    coach, cues = LiveCoach() if exercise == "squat" else CurlCoach() if exercise == "curl" else PressCoach(exercise), Cues(exercise, target, level, adjust, before, who)
     try:
         await ws.send_json({"opening": cues.opening()})
         while True:
@@ -496,7 +497,7 @@ async def parents_session(request: Request):
     out = await parents.session(voice, store, language, careful)
     if note:
         source = notes.written_in(note) or safety.speech_language(note)
-        theirs = note if source == language else await notes.translate(voice, note, source, language)
+        theirs = note if source == language else await notes.translate(voice, note, source, language, "classic-colloquial")
         if theirs:
             out["note"] = {"text": theirs, "sound": await waiting_line(language, theirs)}
     return out

@@ -127,6 +127,6 @@ async def in_language(voice: Voice, found: dict, coach: str) -> dict:
     if coach == "en-IN":
         return found | {"language": "en-IN"}
     lines = [*found["how"], *found["mistakes"], found["tip"]]
-    theirs = [t or line for t, line in zip(await asyncio.gather(*(translate(voice, line, "en-IN", coach) if line else asyncio.sleep(0, "") for line in lines)), lines, strict=True)]
+    theirs = [t or line for t, line in zip(await asyncio.gather(*(translate(voice, line, "en-IN", coach, "classic-colloquial") if line else asyncio.sleep(0, "") for line in lines)), lines, strict=True)]
     n, m = len(found["how"]), len(found["mistakes"])
     return found | {"how": theirs[:n], "mistakes": theirs[n:n + m], "tip": theirs[-1], "language": coach if theirs[-1] != found["tip"] else "en-IN"}

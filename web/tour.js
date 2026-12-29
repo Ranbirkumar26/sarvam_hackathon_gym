@@ -5,7 +5,7 @@ const PICTURE = `<svg viewBox="0 0 300 110" role="img" aria-label="Laptop on the
 let app, at = -1;
 
 const STEPS = [
-  { mark: "lifts", title: "Pick your lift", text: "Choose squat, shoulder press or bench press, then the reps you're going for. New to one? Watch it in 3D first.",
+  { mark: "lifts", title: "Pick your lift", text: "Choose squat, shoulder press, bench press or bicep curl, then the reps you're going for. New to one? Watch it in 3D first.",
     more: () => make("button", "Show me a squat", { type: "button", onclick: () => app.open("form") }) },
   { mark: "screen", title: "Stand where the camera sees all of you", text: "Your head and your feet both need to be in the picture. If I can't see your knees, I'll say \"Step back\" instead of guessing.",
     more: () => { const d = make("div"); d.innerHTML = PICTURE; return d; } },

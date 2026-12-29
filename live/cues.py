@@ -12,7 +12,7 @@ from .memory import Past
 from .people import styled
 from .tones import strain
 
-EXERCISES = {"squat": "Squat", "press": "Shoulder press", "bench": "Bench press"}
+EXERCISES = {"squat": "Squat", "press": "Shoulder press", "bench": "Bench press", "curl": "Bicep curl"}
 LEVELS = {"calm": "Calm", "strict": "Strict", "savage": "Savage"}  # how it scolds
 _ORDER = ("en-IN", "hi-IN", "bn-IN", "mr-IN", "te-IN", "ta-IN", "gu-IN", "kn-IN", "ml-IN", "pa-IN", "od-IN")
 _FILES = {code: json.loads((Path(__file__).parent / "languages" / f"{code}.json").read_text(encoding="utf-8"))
@@ -23,11 +23,12 @@ WHY = {key: {code: words["why"][key] for code, words in _FILES.items()} for key 
 SPOKEN = LINES | styled(LINES)      # with the lines that a different coach says their own way
 
 # Most serious first. Only the first one found in a rep is spoken.
-ORDER = ("partial", "uneven", "arch", "knees", "hips", "lean", "lockout", "shallow", "fast")
+ORDER = ("partial", "uneven", "arch", "elbow", "knees", "hips", "lean", "lockout", "shallow", "fast")
 FAULTS = {
     "squat": ("partial", "knees", "hips", "lean", "shallow", "fast"),
     "press": ("partial", "uneven", "arch", "lockout", "shallow", "fast"),
     "bench": ("partial", "uneven", "lockout", "shallow", "fast"),
+    "curl": ("partial", "arch", "elbow", "lockout", "shallow", "fast"),
 }
 # Asking for less weight only makes sense for faults that load the back, knees or shoulders.
 _HEAVY = ("knees", "hips", "lean", "uneven", "arch")

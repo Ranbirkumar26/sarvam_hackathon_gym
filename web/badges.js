@@ -7,9 +7,10 @@ export const WORKS = {
   squat: { thighs: 1, glutes: 1, hamstrings: .5, core: .5 },
   press: { shoulders: 1, triceps: .5, core: .5 },
   bench: { chest: 1, triceps: .5, shoulders: .5 },
+  curl: { biceps: 1 },
 };
-export const MUSCLES = { chest: "Chest", shoulders: "Shoulders", triceps: "Triceps", core: "Core", thighs: "Thighs", glutes: "Glutes", hamstrings: "Hamstrings" };
-const GROUPS = { squat: "Legs", press: "Shoulders", bench: "Chest" }, STEPS = [25, 100, 300];
+export const MUSCLES = { chest: "Chest", shoulders: "Shoulders", triceps: "Triceps", biceps: "Biceps", core: "Core", thighs: "Thighs", glutes: "Glutes", hamstrings: "Hamstrings" };
+const GROUPS = { squat: "Legs", press: "Shoulders", bench: "Chest", curl: "Arms" }, STEPS = [25, 100, 300];
 
 export function trained(all, now = Date.now(), ever = false) {
   const sum = Object.fromEntries(Object.keys(MUSCLES).map(m => [m, 0]));
@@ -51,7 +52,7 @@ export function badges(all, goal = 3, now = Date.now(), me = null) {
   one("five", "Clean five", "5", has(s => seen(s) && /g{5}/.test(s.marks || "")), "Five clean reps in a row");
   one("fixed", "Fixed it", "✓", has(s => /bg{3}/.test(s.marks || "")), "Correct a mistake, then three clean reps");
   one("better", "Beat yourself", "+1", Object.keys(GROUPS).some(l => { const mine = all.filter(s => s.lift === l); return mine.some((s, i) => { const old = records(mine.slice(0, i))[l]; return old && (s.weight > old.weight || s.weight === old.weight && s.done > old.done); }); }), "More weight or reps than your best");
-  one("three", "All three", "3", [...weeks.values()].some(w => new Set(w.map(s => s.lift)).size === 3), "Squat, press and bench in one week");
+  one("three", "Big three", "3", [...weeks.values()].some(w => ["squat", "press", "bench"].every(l => w.some(s => s.lift === l))), "Squat, press and bench in one week");
   one("rest", "Smart rest", "zz", [...weeks.keys()].some(w => { const d = [...daysIn(all, w)].sort((a, b) => a - b); return d.some((n, i) => i && n - d[i - 1] >= 2); }), "A rest day between two training days");
   one("week", "On target", `${goal}`, streak(all, goal, now) > 0, `${goal} training days in a week`);
   return out;
@@ -59,7 +60,7 @@ export function badges(all, goal = 3, now = Date.now(), me = null) {
 /* The ones that `after` has and `before` hadn't. */
 export const fresh = (before, after) => after.filter(b => b.earned && !before.some(a => a.id === b.id && a.earned && a.level === b.level));
 
-/* Half a body, front and back, drawn to the right of x = 0 and mirrored. The parts with no muscle name are ones the three lifts aren't for. */
+/* Half a body, front and back, drawn to the right of x = 0 and mirrored. The parts with no muscle name are ones the lifts here aren't for. */
 const ARM = "M33 83q6 5 10 2q4 13 1 29q-6 4-9-2q-4-15-2-29z", LIMBS = ["M35 118q6 4 11-1q6 17 4 37l-6 1q-8-18-9-37z", "M44 157l7-1q3 8 0 15q-4 3-7-2z"], LEG = ["M13 233q10-5 19 0q4 20-2 43l-3 20h-9q0-24-5-43q-2-12 0-20z", "M17 299h11q6 7 5 11H16z"];
 const DELT = "M24 54q16-2 19 14q1 9-3 15q-8-5-12-15z";
 const FRONT = { biceps: [ARM], calves: [LEG[0]], shoulders: [DELT], chest: ["M1.5 57L23 56q5 12 7 20q-5 14-19 13q-8-1-9.5-5z"], core: ["M1.5 92h11.5v12H1.5z", "M1.5 106.5h12v12h-12z", "M1.5 121h12q0 12-4 19h-8z", "M16 91q9-1 12-7q0 20-3 34q0 12 3 22l-12 2q-1-26 0-51z"],

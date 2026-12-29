@@ -18,4 +18,10 @@ export const LESSONS = {
     steps: [{ text: "Straight arms, bar over your shoulders. Breathe in.", at: 0 }, { text: "Lower it slowly, elbows at about 45 degrees from your body.", at: .55 }, { text: "Touch your chest lightly. Don't bounce.", at: 1 }, { text: "Push up and breathe out until your arms are straight.", at: .4 }],
     stop: "Rack it while you still have a rep left. Stop if your shoulder hurts.",
   },
+  curl: {
+    muscles: "The fronts of your upper arms do the work. Your forearms help.",
+    ready: ["Stand tall, feet as wide as your hips.", "Hold a bar or dumbbells with your palms facing forward, arms hanging straight.", "With alternating dumbbells, the coach counts one arm. Type the weight of both dumbbells together."],
+    steps: [{ text: "Breathe in. Elbows by your ribs.", at: 0 }, { text: "Curl up and breathe out. Only your forearms move.", at: .5 }, { text: "Bring your hands close to your shoulders and squeeze.", at: 1 }, { text: "Lower slowly until your arms are straight.", at: .35 }],
+    stop: "If you have to swing to get it up, the weight is too heavy. Stop if your elbow or wrist hurts.",
+  },
 };

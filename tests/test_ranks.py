@@ -28,7 +28,7 @@ def test_the_coach_knows_the_ranks():
     assert [talk.tier(n) for n in (1, 199, 200, 899, 900, 1000)] == ["Wood", "Wood", "Bronze", "Titan", "Olympian", "Olympian"]
 
 
-@pytest.mark.parametrize("bad", [[1], {"curl": {"score": 1, "weight": 1, "reps": 1}}, {"squat": {"score": 5000, "weight": 1, "reps": 1}}, {"squat": {"score": 9, "weight": float("nan"), "reps": 1}}])
+@pytest.mark.parametrize("bad", [[1], {"row": {"score": 1, "weight": 1, "reps": 1}}, {"squat": {"score": 5000, "weight": 1, "reps": 1}}, {"squat": {"score": 9, "weight": float("nan"), "reps": 1}}])
 def test_made_up_ranks_are_refused(bad):
     with pytest.raises((ValueError, TypeError, KeyError)):
         talk.Turn.read({"text": "hi", "strength": bad})

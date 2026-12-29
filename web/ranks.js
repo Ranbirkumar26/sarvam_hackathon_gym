@@ -6,8 +6,8 @@ export const TIERS = [["Wood", 1, "#94694a"], ["Bronze", 200, "#d67f3c"], ["Silv
 const SIZE = { men: 75, women: 60 };       // the body weight each table was written for
 /* Best single, as a multiple of body weight, for a score of 200, 300 and so on to 1000. */
 const TABLE = {
-  men: { squat: [.75, 1, 1.3, 1.6, 1.95, 2.3, 2.65, 3, 3.5], press: [.35, .5, .65, .8, .95, 1.1, 1.25, 1.4, 1.6], bench: [.5, .75, 1, 1.25, 1.5, 1.75, 1.95, 2.15, 2.5] },
-  women: { squat: [.5, .75, 1, 1.3, 1.6, 1.9, 2.25, 2.55, 3], press: [.2, .3, .42, .55, .68, .8, .95, 1.1, 1.25], bench: [.25, .4, .55, .75, .95, 1.1, 1.3, 1.5, 1.75] },
+  men: { squat: [.75, 1, 1.3, 1.6, 1.95, 2.3, 2.65, 3, 3.5], press: [.35, .5, .65, .8, .95, 1.1, 1.25, 1.4, 1.6], bench: [.5, .75, 1, 1.25, 1.5, 1.75, 1.95, 2.15, 2.5], curl: [.2, .3, .42, .55, .68, .8, .92, 1.05, 1.2] },
+  women: { squat: [.5, .75, 1, 1.3, 1.6, 1.9, 2.25, 2.55, 3], press: [.2, .3, .42, .55, .68, .8, .95, 1.1, 1.25], bench: [.25, .4, .55, .75, .95, 1.1, 1.3, 1.5, 1.75], curl: [.1, .17, .26, .36, .46, .56, .66, .76, .9] },
 };
 const MOST = 30, NO_WEIGHT = 199;          // over 30 reps is endurance; a squat with no weight stays in Wood
 
@@ -41,7 +41,7 @@ export function rate(s, me) {
   return s.weight ? score(s.lift, single(s.weight, n), me) : s.lift === "squat" ? Math.min(NO_WEIGHT, n * 5) : 0;
 }
 
-/* The best set of each lift, with its score, and one score over the three. The strongest lift counts for half. */
+/* The best set of each lift, with its score, and one score over the best three. The strongest lift counts for half. */
 export function ranks(all, me) {
   const lifts = {};
   if (!known(me)) return { lifts, score: 0, tier: null };
@@ -49,7 +49,7 @@ export function ranks(all, me) {
     const points = rate(s, me);
     if (points > (lifts[s.lift]?.score || 0)) lifts[s.lift] = { score: points, tier: tier(points), set: s, reps: reps(s), single: single(s.weight, reps(s)) };
   }
-  const total = Math.round(Object.values(lifts).map(l => l.score).sort((a, b) => b - a).reduce((n, p, i) => n + p * [.5, .3, .2][i], 0));
+  const total = Math.round(Object.values(lifts).map(l => l.score).sort((a, b) => b - a).slice(0, 3).reduce((n, p, i) => n + p * [.5, .3, .2][i], 0));
   return { lifts, score: total, tier: tier(total) };
 }
 

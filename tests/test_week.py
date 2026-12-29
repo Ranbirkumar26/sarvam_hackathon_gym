@@ -41,7 +41,7 @@ def test_one_next_step(sets, says):
     assert says in week.report(week.tidy(sets, NOW), NOW)["next_step"]
 
 
-@pytest.mark.parametrize("bad", [{"lift": "curl"}, {"done": 0}, {"done": "x"}, {"rpe": float("nan")}, {"at": None}, {"at": 9e99}, {"weight": -1}, {"bad": 9}, {"target": 10**400}])
+@pytest.mark.parametrize("bad", [{"lift": "row"}, {"done": 0}, {"done": "x"}, {"rpe": float("nan")}, {"at": None}, {"at": 9e99}, {"weight": -1}, {"bad": 9}, {"target": 10**400}])
 def test_sets_that_make_no_sense_are_dropped(bad):
     assert week.tidy([a_set(**bad), 7, None], NOW) == []
 

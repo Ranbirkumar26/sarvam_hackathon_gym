@@ -1,9 +1,9 @@
 /* The two drawings on the main page: the lifter in the empty camera view, seen the way the coach sees you,
    and the bar that gets one plate for every rep. */
-import { bench, press, squat } from "./poses.js";
+import { bench, curl, press, squat } from "./poses.js";
 
 const $ = id => document.getElementById(id), NS = "http://www.w3.org/2000/svg";
-const POSE = { squat, press, bench }, LINE = { squat: .52, press: 1.45, bench: .56 };      // the height each rep is judged against
+const POSE = { squat, press, bench, curl }, LINE = { squat: .52, press: 1.45, bench: .56, curl: 1.16 };      // the height each rep is judged against
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 const at = p => `${(p[0] * 100).toFixed(1)},${(210 - p[1] * 100).toFixed(1)}`;
 let lift = "squat", loop = 0;
@@ -17,9 +17,9 @@ function pose(u) {
   for (const c of [plate, hub]) { c.setAttribute("cx", x); c.setAttribute("cy", y); }
   body.setAttribute("points", [j.ankleL, j.kneeL, j.hipL, j.shoulderL].map(at).join(" "));
   arm.setAttribute("points", [j.shoulderL, j.elbowL, j.handL].map(at).join(" "));
-  const [hx, hy] = at(j.head).split(","), watched = lift === "squat" ? j.hipL : j.elbowL, [mx, my] = at(watched).split(",");
+  const [hx, hy] = at(j.head).split(","), watched = lift === "squat" ? j.hipL : lift === "curl" ? j.handL : j.elbowL, [mx, my] = at(watched).split(",");
   head.setAttribute("cx", hx); head.setAttribute("cy", hy); mark.setAttribute("cx", mx); mark.setAttribute("cy", my);
-  mark.classList.toggle("there", lift === "press" ? watched[1] >= LINE.press : watched[1] <= LINE[lift] + .015);
+  mark.classList.toggle("there", lift === "press" || lift === "curl" ? watched[1] >= LINE[lift] : watched[1] <= LINE[lift] + .015);
 }
 
 function move(t) {
@@ -33,7 +33,7 @@ function move(t) {
 export function showLift(name) {
   lift = name;
   if (!body.isConnected) $("lifter").append(floor, line, plate, body, arm, head, mark, hub);
-  $("lifter").setAttribute("viewBox", { squat: "-75 12 140 202", press: "-70 -14 140 228", bench: "-108 62 158 152" }[lift]);
+  $("lifter").setAttribute("viewBox", { squat: "-75 12 140 202", press: "-70 -14 140 228", curl: "-70 12 140 202", bench: "-108 62 158 152" }[lift]);
   line.setAttribute("d", `M-105 ${210 - LINE[lift] * 100}H75`);
   if (!loop) loop = requestAnimationFrame(move);
 }

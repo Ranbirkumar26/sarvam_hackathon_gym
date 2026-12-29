@@ -45,6 +45,13 @@ export function bench(u, { tilt = 0 } = {}) {
     knees: [1, -1].map(s => [-.86, .52, s * .2]), feet: [1, -1].map(s => [-.8, .09, s * .24]) });
 }
 
+/* `swing` brings the elbow forward and `lean` rocks the body back, both in metres at the top. */
+export function curl(u, { from = 8, to = 135, swing = 0, lean = 0 } = {}) {
+  const shoulder = [-lean * u, 1.45 - lean * .2 * u, 0], a = Math.asin(clamp(swing * u / ARM)), elbow = [shoulder[0] + ARM * Math.sin(a), shoulder[1] - ARM * Math.cos(a)], b = a + (from + (to - from) * u) * R;
+  return body({ shoulder, hip: [lean * .3 * u, .95, 0], bar: [elbow[0] + (FORE - .002) * Math.sin(b), elbow[1] - (FORE - .002) * Math.cos(b), 0], grip: WIDE, pole: [-1, -.6, 0], head: add(shoulder, [-lean * .4 * u, .27, 0]),
+    knees: [1, -1].map(s => [.01, .52, s * .15]), feet: [1, -1].map(s => [0, .09, s * .17]) });
+}
+
 /* Each mistake the camera can see: what is wrong, how to fix it, the poses, and the side it shows from best. */
 const half = most => u => u * most;
 export const MISTAKES = {
@@ -62,6 +69,12 @@ export const MISTAKES = {
     shallow: { name: "Not reaching the chest", wrong: "The bar turns around too early.", right: "The bar touches the chest.", view: "side", good: u => bench(u), bad: u => bench(half(.5)(u)) },
     lockout: { name: "Arms not straight", wrong: "The next rep starts with bent arms.", right: "Arms straight at the top.", view: "side", good: u => bench(u), bad: u => bench(.4 + u * .6) },
     uneven: { name: "One arm behind", wrong: "One side of the bar lags.", right: "Both sides rise together.", view: "front", good: u => bench(u), bad: u => bench(u, { tilt: .07 }) },
+  },
+  curl: {
+    lockout: { name: "Arms stay bent", wrong: "The next rep starts before the arms are straight.", right: "Arms straight at the bottom, every rep.", view: "side", good: u => curl(u), bad: u => curl(u, { from: 62 }) },
+    shallow: { name: "Stopping halfway", wrong: "The hands turn around at chest height.", right: "Curl until the hands are near the shoulders.", view: "side", good: u => curl(u), bad: u => curl(u, { to: 92 }) },
+    elbow: { name: "Elbows swing forward", wrong: "The upper arms help lift the weight.", right: "Elbows stay by the ribs.", view: "side", good: u => curl(u), bad: u => curl(u, { swing: .22, to: 105 }) },
+    arch: { name: "Rocking the body", wrong: "The back throws the weight up.", right: "Stand still. Only the forearms move.", view: "side", good: u => curl(u), bad: u => curl(u, { lean: .2 }) },
   },
 };
 /* A fault the coach called, as the mistake that shows it. */

@@ -14,6 +14,7 @@ import math
 import re
 
 from .alert import REASONS, message
+from .cues import EXERCISES
 from .safety import _HINGLISH
 from .voice import Voice, VoiceError
 
@@ -83,12 +84,12 @@ def reply_in(text: str, coach: str = "") -> str:
     return coach if in_english(text) or len(_HINGLISH.findall(text)) < 2 else ""
 
 
-async def translate(voice: Voice, text: str, source: str, target: str) -> str:
-    """By Mayura. "" if it failed, so the caller decides what to do without it."""
+async def translate(voice: Voice, text: str, source: str, target: str, mode: str = "modern-colloquial") -> str:
+    """By Mayura. "" if it failed, so the caller decides what to do without it. "classic-colloquial" has fewer English words in it."""
     try:
         body = await asyncio.wait_for(voice._post("/translate", json={
             "model": "mayura:v1", "input": text[:900], "source_language_code": source, "target_language_code": target,
-            "mode": "formal" if target == "en-IN" else "modern-colloquial",      # their words exactly on the way in, everyday speech on the way out
+            "mode": "formal" if target == "en-IN" else mode,      # their words exactly on the way in, everyday speech on the way out
             "numerals_format": "international"}), 10)
         return re.sub(r"\s+", " ", str(body["translated_text"])).strip()
     except (VoiceError, KeyError, TypeError, TimeoutError):
@@ -108,8 +109,8 @@ async def alerts_in(voice: Voice, language: str, who: str) -> dict[str, str]:
 
 # Dictate
 
-LOG_RULES = ('Return only JSON: {"lift": "squat" | "press" | "bench" | "other", "weight_kg": number or null, "reps": number or null, '
-             '"effort": number or null}. "press" is a shoulder or overhead press. "effort" is how hard it felt from 1 to 10 (RPE). '
+LOG_RULES = ('Return only JSON: {"lift": "squat" | "press" | "bench" | "curl" | "other", "weight_kg": number or null, "reps": number or null, '
+             '"effort": number or null}. "press" is a shoulder or overhead press, "curl" is a bicep curl. "effort" is how hard it felt from 1 to 10 (RPE). '
              "Convert pounds to kilograms. Use null for anything not said. Never guess.")
 
 
@@ -139,7 +140,7 @@ async def dictate(voice: Voice, wav: bytes) -> dict:
                              data={"language_code": "auto", "output_rules": LOG_RULES})
     said, got = str(body.get("transcript") or body.get("text") or "")[:300], _json(body.get("output"))
     reps = number(got.get("reps"), 1, 50)
-    return {"said": said, "lift": got.get("lift") if got.get("lift") in ("squat", "press", "bench") else None,
+    return {"said": said, "lift": got.get("lift") if got.get("lift") in EXERCISES else None,
             "weight": number(got.get("weight_kg"), 0, 500), "reps": int(reps) if reps else None, "effort": number(got.get("effort"), 1, 10)}
 
 
@@ -173,6 +174,8 @@ def words(value: object, most: int = 60) -> str:
 
 def lift_named(name: str) -> str | None:
     n = name.lower()
+    if re.search(r"\bcurls?\b", n):
+        return None if re.search(r"leg|hamstring|wrist|nordic|cable|machine|preacher", n) else "curl"
     if re.search(r"dumb-?bell|goblet|split|leg press|incline|decline|hack|front squat|machine", n):
         return None
     return ("bench" if re.search(r"bench press|^bench$", n) else "press" if re.search(r"(shoulder|overhead|military) press|^ohp$", n)

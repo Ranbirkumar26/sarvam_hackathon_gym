@@ -572,7 +572,7 @@ def test_socket_judges_the_exercise_it_is_asked_for():
         assert [keys(r["cue"])[0] for r in found if r] == ["arm_good_1", "count_2"]
         ws.send_json({"t": 9, "p": None, "end": True})
         assert keys(ws.receive_json()["verdict"]) == ["missed_low_strict"]
-    for bad in ("exercise=curl", "target=0", "target=999", "level=cruel", "adjust=nan"):
+    for bad in ("exercise=row", "target=0", "target=999", "level=cruel", "adjust=nan"):
         with pytest.raises(WebSocketDisconnect):
             with TestClient(server.app).websocket_connect(f"/live?{bad}"):
                 pass

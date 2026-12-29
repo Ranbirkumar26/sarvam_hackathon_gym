@@ -37,6 +37,12 @@ const LIFTS = {
     none: ["No bench presses found.", "Film from your feet or your side at bench height, with elbows and hands in frame at the top and the bottom."],
     gauge: { top: "Arms straight", bottom: "Chest", from: 1.1, to: -.1, good: [.53, -.1], line: .53, name: ["Elbows", "level"] },
   },
+  curl: {
+    pick: "Choose a bicep curl video", film: "Film from the side to check your elbow and back. From the front works too, with your hands in frame.",
+    lost: "I can't see your shoulder, elbow and hand. Step back so your arms fit, even when they hang down.",
+    none: ["No curls found.", "Use a video where shoulder, elbow and hand stay in frame, and start with your arms hanging down."],
+    gauge: { top: "Shoulder", bottom: "Arm straight", from: 1.05, to: -1.1, good: [1.05, .35], line: 0, name: ["Elbow", "height"] },
+  },
 };
 const COLOUR = { fix: "#c22f25", good: "#17794a", blue: "#1c4e9d", yellow: "#f3b90c" };
 
@@ -348,6 +354,7 @@ function checks({ view, checks: c }) {
     ? [["Depth", true, on], ["Speed", true, on],
       ["Back", c.back, c.back ? on : "film from the side"],
       ["Knees", c.knees, c.knees ? on : view === "front" ? "get your feet in frame" : "film from the front"]]
+    : lift === "curl" ? [["Range", true, on], ["Speed", true, on], ["Straight arms", true, on], ["Elbow", c.elbow, c.elbow ? on : "film from the side"], ["Back", c.back, c.back ? on : "film from the side"]]
     : [["Range", true, on], ["Speed", true, on], ["Straight arms", true, on],
       ["Both arms", c.even, c.even ? on : lift === "bench" ? "film from your feet" : "film from the front"],
       ...(lift === "press" ? [["Back", c.back, c.back ? on : "film from the side"]] : [])];
@@ -413,15 +420,15 @@ function draw(p) {
     pen.lineWidth = bad ? size * 1.8 : size; pen.strokeStyle = bad ? "#ff4a3d" : "#fff";
     for (const [a, b] of pairs) if (ok(a) && ok(b)) { pen.beginPath(); pen.moveTo(...at(a)); pen.lineTo(...at(b)); pen.stroke(); }
   };
-  lines(TORSO, hot === "lean" || hot === "hips");
-  lines(lift === "squat" ? LEGS : ARMS, ["knees", "uneven", "lockout"].includes(hot));
-  const [left, right] = lift === "squat" ? [[LK, LH], [RK, RH]] : [[LS, LE], [RS, RE]];
-  const [knee, hip] = p[left[0]].v > p[right[0]].v ? left : right;   // or shoulder and elbow
+  lines(TORSO, ["lean", "hips", "arch"].includes(hot));
+  lines(lift === "squat" ? LEGS : ARMS, ["knees", "uneven", "lockout", "elbow"].includes(hot));
+  const [left, right] = lift === "squat" ? [[LK, LH], [RK, RH]] : lift === "curl" ? [[LE, LW], [RE, RW]] : [[LS, LE], [RS, RE]];
+  const [knee, hip] = p[left[0]].v > p[right[0]].v ? left : right;   // or shoulder and elbow, or elbow and hand
   if (p[knee].v < .4) return;
   const [, ky] = at(knee), [hx, hy] = at(hip), reach = h * .22;
-  const deep = hy >= ky;
+  const deep = lift === "curl" ? hy <= ky : hy >= ky;
   pen.lineWidth = size; pen.setLineDash([size * 3, size * 2.5]);
-  pen.strokeStyle = hot === "shallow" || hot === "partial" ? "#ff4a3d" : deep ? "#43d68a" : COLOUR.yellow;
+  pen.strokeStyle = ["shallow", "partial"].includes(hot) ? "#ff4a3d" : deep ? "#43d68a" : COLOUR.yellow;
   pen.beginPath(); pen.moveTo(hx - reach, ky); pen.lineTo(hx + reach, ky); pen.stroke(); pen.setLineDash([]);
   pen.fillStyle = deep ? "#43d68a" : COLOUR.yellow;
   pen.beginPath(); pen.arc(hx, hy, size * 2.4, 0, 7); pen.fill();
@@ -702,7 +709,7 @@ async function logSet() {
   try {
     const r = await fetch("api/log", { method: "POST", body: sound }), got = await r.json();
     if (!r.ok) throw new Error(got.error);
-    if (!got.lift || !got.reps) return $("hearing").textContent = `I heard "${got.said}". Say the exercise (squat, shoulder press or bench press) and the reps.`;
+    if (!got.lift || !got.reps) return $("hearing").textContent = `I heard "${got.said}". Say the exercise (squat, shoulder press, bench press or bicep curl) and the reps.`;
     const rpe = got.effort ?? 7;
     remember({ lift: got.lift, weight: got.weight || 0, source: `said ${Date.now()}`, done: got.reps, target: got.reps, bad: 0, rpe });
     lastSet = { lift: got.lift, done: got.reps, target: got.reps, rpe, faults: {} };

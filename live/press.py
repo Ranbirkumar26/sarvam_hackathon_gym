@@ -24,8 +24,8 @@ TRIED = 0.16          # this far but not COUNTS: an attempt that doesn't count
 NEAR = 0.05           # arm lengths; closer than this to a turning point is "there"
 AT_REST = 0.25        # seconds without moving on, after which the weight has arrived
 # How much of the way home a rest has to be. Lifting can stall halfway, lowering rarely does.
-MOSTLY = {"press": 0.45, "bench": 0.70}
-READY = {"press": -0.15, "bench": 0.0}  # hands lower than this means not set up yet
+MOSTLY = {"press": 0.45, "bench": 0.70, "curl": 0.70}
+READY = {"press": -0.15, "bench": 0.0, "curl": -9.0}  # hands lower than this means not set up yet
 HIDDEN = 5.0          # seconds the hands may seem too low mid-rep on the bench, where plates and head hide them
 QUICKEST = 0.5        # seconds; anything shorter is fidgeting or a tracking jump, not a rep
 QUICKEST_LIFT = 0.28  # the same, for the lift alone

@@ -271,10 +271,9 @@ body.big .hud { display: block; position: absolute; inset: 0; z-index: 1; pointe
 .live .down strong { color: var(--red); } .test #app { margin-top: 1.25rem; }
 .after { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; margin: 1.25rem 0; }
 
-@media (max-width: 75rem) { .lang label { font-size: 0; } .lang #lang { font-size: 1.0625rem; margin: 0; } }
+@media (max-width: 90rem) { header { gap: 0 1.5rem; } .tools { gap: 0 1.15rem; } .tools button { font-size: 1.3125rem; } .lang { gap: .25rem 1rem; } .lang label { font-size: 0; } .lang #lang { font-size: 1.0625rem; margin: 0; } }
+@media (max-width: 76rem) { header { flex-wrap: wrap; } .tools { order: 3; flex-basis: 100%; overflow-x: auto; scrollbar-width: none; } .tools button { border-top: 0; padding: .3rem 0 .1rem; } }
 @media (max-width: 60rem) {
-  header { flex-wrap: wrap; } .tools { order: 3; flex-basis: 100%; }
-  .tools button { border-top: 0; padding: .3rem 0 .1rem; }
   .stage { grid-template: "setup setup" auto "floor gauge" minmax(20rem, auto) "bar bar" auto "coach coach" auto / minmax(0, 1fr) 4.5rem; }
   .screen video, .screen canvas { max-height: 52vh; }
   .call { flex: none; }
@@ -309,8 +308,8 @@ body.big .hud { display: block; position: absolute; inset: 0; z-index: 1; pointe
 .key .on { font-weight: 600; color: var(--ink); } #bodyMap { background: var(--ink); border-radius: 4px; padding: 1rem .75rem .6rem; } #bodyMap svg, #mineMap svg { display: block; width: 100%; }
 .mine { background: var(--ink); color: #fff; border-radius: 4px; padding: 1.5rem clamp(1.1rem, 3vw, 2.5rem); display: grid; grid-template-columns: minmax(0, 21rem) minmax(0, 1fr); align-items: center; gap: 1.25rem clamp(1.5rem, 5vw, 5rem); }
 .mine h2 { font: 700 clamp(2rem, 3.5vw, 3rem)/1 Khand, sans-serif; } .mine p { color: #c3ced5; max-width: 40rem; } #mineText { font-size: 1.1875rem; margin-top: .35rem; } .mine .key .on { color: #fff; } .mine .tool { flex: none; color: var(--ink); margin-top: 1.1rem; } .mine :focus-visible { outline-color: var(--yellow); }
-.mineRanks { list-style: none; padding: 0; margin-top: 1rem; display: grid; grid-template-columns: repeat(4, minmax(0, 7rem)); gap: .5rem; } .mineRanks:empty { display: none; } .mineRanks li { text-align: center; } .mineRanks svg { display: block; width: 3.5rem; margin: 0 auto .2rem; } .mineRanks strong { display: block; font-weight: 600; } .mineRanks small { display: block; color: #c3ced5; line-height: 1.2; }
-@media (max-width: 40rem) { .mine { grid-template-columns: minmax(0, 1fr); } #mineMap { max-width: 19rem; width: 100%; margin: 0 auto; } }
+.mineRanks { list-style: none; padding: 0; margin-top: 1rem; display: grid; grid-template-columns: repeat(auto-fit, minmax(4.75rem, 7rem)); gap: .5rem; } .mineRanks:empty { display: none; } .mineRanks li { text-align: center; } .mineRanks svg { display: block; width: 3.5rem; margin: 0 auto .2rem; } .mineRanks strong { display: block; font-weight: 600; } .mineRanks small { display: block; color: #c3ced5; line-height: 1.2; }
+@media (max-width: 40rem) { .mineRanks { grid-template-columns: repeat(3, 1fr); } .mine { grid-template-columns: minmax(0, 1fr); } #mineMap { max-width: 19rem; width: 100%; margin: 0 auto; } }
 @media (max-width: 34rem) { .ladder { grid-template-columns: repeat(3, 1fr); } #bodyMap { max-width: 19rem; } }
 
 /* Gym tools. */

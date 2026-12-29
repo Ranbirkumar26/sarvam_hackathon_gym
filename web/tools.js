@@ -268,13 +268,13 @@ function showRanks(r) {
   const box = $("overall");
   box.innerHTML = medal(r.tier);
   const words = make("div"), up = r.tier && TIERS[r.tier.n];
-  words.append(make("strong", r.tier ? r.tier.name : "No rank yet"), make("p", !ready ? "Add your body weight and who to compare with. Your past sets are then ranked." : !r.tier ? "Do a set on camera with the weight filled in." : `${r.score} of 1000 overall. ${up ? `${up.from - r.score} to ${up.name}.` : ""}${Object.keys(r.lifts).length < 3 ? " Ranking all three lifts raises it." : ""}`));
+  words.append(make("strong", r.tier ? r.tier.name : "No rank yet"), make("p", !ready ? "Add your body weight and who to compare with. Your past sets are then ranked." : !r.tier ? "Do a set on camera with the weight filled in." : `${r.score} of 1000 overall. ${up ? `${up.from - r.score} to ${up.name}.` : ""}${Object.keys(r.lifts).length < 3 ? " Ranking three lifts raises it." : ""}`));
   if (r.tier) { const bar = make("progress", "", { max: 1, value: up ? (r.score - r.tier.from) / (up.from - r.tier.from) : 1 }); bar.setAttribute("aria-label", up ? `Progress to ${up.name}` : "Top rank"); words.append(bar); }
   box.append(words);
   $("ranks").replaceChildren(...(ready ? Object.keys(WORKS) : []).map(l => {
     const x = r.lifts[l], li = make("li"), text = make("div");
     li.innerHTML = medal(x?.tier);
-    text.append(make("strong", app.info.exercises[l]), make("p", x ? `${x.tier.name}, ${x.score}. ${x.set.weight ? `${x.set.weight} kg, ${one(clean(x.set), "clean rep")}${x.reps > clean(x.set) ? ` and ${x.reps - clean(x.set)} left` : ""}. Best single about ${Math.round(x.single)} kg.` : `${one(x.reps, "clean rep")} with no weight.`}` : l === "squat" ? "Not ranked yet." : "Not ranked yet. Fill in the weight before your set."));
+    text.append(make("strong", app.info.exercises[l]), make("p", x ? `${x.tier.name}, ${x.score}. ${x.set.weight ? `${x.set.weight} kg, ${one(clean(x.set), "clean rep")}${x.reps > clean(x.set) ? ` and ${x.reps - clean(x.set)} left` : ""}. Best single about ${Math.round(x.single)} kg.` : `${one(x.reps, "clean rep")} with no weight.`}` : l === "squat" ? "Not ranked yet." : `Not ranked yet. Fill in the weight before your set.${l === "curl" ? " With dumbbells, add both together." : ""}`));
     if (x) text.append(make("small", next(l, x, mine)));
     li.append(text); return li;
   }));
@@ -337,7 +337,7 @@ function showLesson(lift) {
   if (taught === lift && $("lesson").firstChild) return;
   walk(false); taught = lift;
   const l = LESSONS[lift], list = (items, tag = "ul") => { const e = make(tag); e.append(...items); return e; };
-  $("lesson").replaceChildren(make("h2", `How to ${{ squat: "squat", press: "shoulder press", bench: "bench press" }[lift]}`), make("p", l.muscles), make("h3", "Get ready"), list(l.ready.map(t => make("li", t))),
+  $("lesson").replaceChildren(make("h2", `How to ${{ squat: "squat", press: "shoulder press", bench: "bench press", curl: "bicep curl" }[lift]}`), make("p", l.muscles), make("h3", "Get ready"), list(l.ready.map(t => make("li", t))),
     make("h3", "Do one rep"), list(l.steps.map((s, i) => { const li = make("li"); li.append(make("button", s.text, { type: "button", onclick: () => { walk(false); hold(i); } })); return li; }), "ol"),
     make("button", "Walk me through it", { type: "button", className: "main", id: "walk", onclick: () => walk(!walking) }), make("p", l.stop, { className: "fine" }));
 }

@@ -62,10 +62,10 @@ async def words(voice: Voice, store: Store, language: str, key: str) -> tuple[st
         return text(key, language == "hi-IN")
     out = []
     for n, line in enumerate(text(key, False)):
-        place = f"parents:2:{language}:{key}:{n}"
+        place = f"parents:3:{language}:{key}:{n}"
         kept = (await store.get(place) or b"").decode()
         if line and not kept:
-            kept = await translate(voice, line, "en-IN", language)
+            kept = await translate(voice, line, "en-IN", language, "classic-colloquial")
             if key == "stop" and "112" not in kept:      # the number has to survive the translation
                 kept = ""
             if kept:

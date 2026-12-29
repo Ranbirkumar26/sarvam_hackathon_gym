@@ -89,7 +89,13 @@
   "open_spent": "Last time you gave it everything. Today we finish it.",
   "open_form": "Last time your form slipped. Clean reps today.",
   "new_best": "That's a new best! Keep going!",
-  "beat_last": "And that's more than last time!"
+  "beat_last": "And that's more than last time!",
+  "curl_shallow_1": "Curl it higher.",
+  "curl_shallow_2": "Higher. Bring it up to your shoulder.",
+  "curl_lockout_1": "Straighten your arm at the bottom.",
+  "curl_lockout_2": "All the way down, until your arm is straight.",
+  "elbow_1": "Keep your elbow still.",
+  "elbow_2": "Pin your elbow to your side."
  },
  "why": {
   "partial": "Hips only came down to {above}° above level.",
@@ -110,6 +116,9 @@
   "arm_tiring": "Full range, but the lift took {up} s, {slower}% longer than at the start.",
   "unsure": "Counted, not judged: part of this rep was hidden or skipped.",
   "set": "{done} of {target} reps. Effort about {rpe} out of 10.",
-  "failed": "That rep didn't come up. You found your limit."
+  "failed": "That rep didn't come up. You found your limit.",
+  "curl_shallow": "Your hand stopped before the top.",
+  "curl_lockout": "Your elbow was still bent at the bottom.",
+  "elbow": "Your elbow swung forward as you lifted."
  }
 }

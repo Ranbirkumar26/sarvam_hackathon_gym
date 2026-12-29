@@ -2,7 +2,7 @@
 
 A gym coach that talks between reps. Upload a video of your set and press play. Each rep is judged while the video plays, and a Sarvam voice tells you the one thing to fix before the next rep starts.
 
-- Exercises: squat, shoulder press, bench press
+- Exercises: squat, shoulder press, bench press, bicep curl
 - Languages: English, Hindi, Bengali, Marathi, Telugu, Tamil, Gujarati, Kannada, Malayalam, Punjabi, Odia
 
 ![Sketch of the main screen](docs/main-screen-sketch.png)
@@ -27,7 +27,7 @@ Press **Use the camera** and put the phone or laptop where it can see your whole
 
 - **Plan today.** Say "20 minutes, legs and shoulders" or "aaj vrat hai, halka workout". Sarvam 105B works out what you asked for. Fixed rules then choose the sets from the lifts the camera can coach and your own last weights (`live/session.py`). Rest is timed, and each set is loaded for you.
 - **Check a meal.** Say it, type it or photograph it. A model only names the foods and servings. Calories, protein, carbs, fat and fibre, for each food and the whole meal, come from a table of 91 common Indian foods (`live/meal.py`), so the same plate always gives the same answer. The table holds typical values, so a real plate can easily be 20% off. A food that isn't in the table is marked as the AI's guess.
-- **Show me how.** The same rep done right and wrong, side by side in 3D, for the nine mistakes the camera looks for most. After a set, one button opens the mistake you made.
+- **Show me how.** The same rep done right and wrong, side by side in 3D, for the thirteen mistakes the camera looks for most. After a set, one button opens the mistake you made.
 - **Progress.** Days this week, weeks in a row on target, your best sets, and a picture of any set to share, with a green or red plate for every rep. It all stays in your browser.
 - **Learn the lift.** Setup, steps, breathing and muscles for each exercise. Tap a step and both 3D figures hold that moment.
 - **Muscles.** A body map of what you trained this week, since you started, or by strength, with when each muscle last worked and what to train next.
