@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 
 from live import machine, own, parents, server, week
 from live.commands import command
+from live.cues import LANGUAGES
 from live.voice import Voice
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -95,19 +96,23 @@ def test_a_sore_part_is_left_out():
 
 
 def test_parents_in_another_language(sarvam, page):
-    sarvam.say[TRANSLATE] = lambda b: {"translated_text": "বাংলা " + " ".join(re.findall(r"\d+", b["input"]))}
+    sarvam.say[TRANSLATE] = {"translated_text": "মা, ধীরে করো।"}
     got = page.post("/api/parents", json={"language": "bn-IN", "careful": ["knee"], "note": "Do it slowly"}).json()
-    assert got["steps"][0]["name"].startswith("বাংলা") and "112" in got["say"]["stop"] and got["note"]["text"].startswith("বাংলা") and got["labels"]["b_done"]
-    before = len(sarvam.asked)
-    page.post("/api/parents", json={"language": "bn-IN", "careful": ["knee"]})
-    assert len(sarvam.asked) == before                    # translated once, then kept
+    assert got["steps"][0]["name"] == "বসে পা তোলা" and got["note"]["text"] == "মা, ধীরে করো।" and len(sarvam.asked) == 1       # only the family's own message is translated
     assert page.get("/parents/bn-IN/march.wav").status_code == 200 and json.loads(sarvam.asked[-1].content)["language_code"] == "bn-IN"
 
 
-def test_a_line_that_was_not_translated_is_said_in_english(sarvam, page):
-    got = page.post("/api/parents", json={"language": "ta-IN"}).json()
-    assert got["say"]["stop"] == parents.SAY["stop"][0]
-    assert page.get("/parents/ta-IN/stop.wav").status_code == 200 and json.loads(sarvam.asked[-1].content)["language_code"] == "en-IN"
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_every_parents_line_is_written(language):
+    from live.notes import written_in
+    got = parents.session(language, [])
+    assert "112" in got["say"]["stop"] and len(got["steps"]) == len(parents.MOVES)
+    lines = [t for s in got["steps"] for t in (s["name"], s["how"])] + [*got["say"].values(), *got["labels"].values()]
+    assert all(lines)
+    if language not in ("en-IN", "hi-IN"):
+        assert all(written_in(t, language) == language and not re.search("[a-zA-Z]", t) for t in lines)
+    assert command(got["labels"]["b_done"]) == "done" or language == "en-IN"          # what the button says also works out loud
+    assert command(got["labels"]["b_again"]) == "repeat"
 
 
 @pytest.mark.parametrize("bad", [{"language": "xx"}, {"language": "hi-IN", "careful": ["heart"]}, {"language": "hi-IN", "note": 5}, {"language": "hi-IN", "careful": 3}, {"language": "hi-IN", "careful": [["knee"]]},

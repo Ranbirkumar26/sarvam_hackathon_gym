@@ -31,7 +31,7 @@ function draw(key) {
 async function begin(e) {
   e.preventDefault();
   if ($("elderSerious").checked) return void ($("elderNote").textContent = "Please ask their doctor before any exercise. This routine is only for someone who is well.");
-  const button = $("elderGo"); button.disabled = true; $("elderNote").textContent = "Getting the routine ready in their language. The first time can take half a minute.";
+  const button = $("elderGo"); button.disabled = true; $("elderNote").textContent = "Getting the routine ready…";
   try {
     const careful = [...$("elderForm").querySelectorAll("[name=careful]:checked")].map(b => b.value);
     const r = await fetch("api/parents", { method: "POST", headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout(90000), body: JSON.stringify({ language: $("elderLang").value, careful, note: $("elderMessage").value.trim() }) });

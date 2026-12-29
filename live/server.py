@@ -494,7 +494,7 @@ async def parents_session(request: Request):
     note = " ".join(note.split())[:parents.MOST]
     if note and not parents.fit_to_send(note):
         return refuse(422, "That message mentions something for a doctor, so I won't read it out. Please call them instead.")
-    out = await parents.session(voice, store, language, careful)
+    out = parents.session(language, careful)
     if note:
         source = notes.written_in(note) or safety.speech_language(note)
         theirs = note if source == language else await notes.translate(voice, note, source, language, "classic-colloquial")
@@ -510,11 +510,9 @@ async def parents_line(request: Request, language: str, key: str):
     if not voice.key:
         return refuse(503, "No Sarvam key yet. Add SARVAM_API_KEY to .env.")
     try:
-        name, how = await parents.words(voice, store, language, key)
-        # A line that couldn't be translated is English, so an English voice says it.
-        real = language if language == "en-IN" or how != parents.text(key, False)[1] else "en-IN"
+        name, how = parents.text(key, language)
         text = f"{name}. {how}" if name else how
-        return FileResponse(await voice.plain(real, text, lambda: new_lines.take(visitor(request))), media_type="audio/wav")
+        return FileResponse(await voice.plain(language, text, lambda: new_lines.take(visitor(request))), media_type="audio/wav")
     except VoiceError as e:
         return refuse(502, str(e))
 

@@ -67,7 +67,7 @@ def step(this: dict, last: dict) -> str:
         return "Train on one more day next week."
     if last["sets"] and this["average_effort"] <= 7:
         return "Clean reps with some left in the tank. Add a little weight next week."
-    return "Good week. Repeat it."
+    return "Good week. Train the same way next week."
 
 
 def spoken(facts: dict) -> str:
@@ -90,7 +90,7 @@ _NEXT = {
     "More than half the sets missed the target. Keep the weight and finish the reps.": "आधे से ज़्यादा सेट टारगेट से पहले रुक गए। वज़न वही रखो और रेप्स पूरे करो।",
     "Train on one more day next week.": "अगले हफ़्ते एक दिन और ट्रेनिंग करो।",
     "Clean reps with some left in the tank. Add a little weight next week.": "रेप्स साफ़ थे और दम बाक़ी था। अगले हफ़्ते थोड़ा वज़न बढ़ाओ।",
-    "Good week. Repeat it.": "बढ़िया हफ़्ता रहा। इसे दोहराओ।"}
+    "Good week. Train the same way next week.": "बढ़िया हफ़्ता रहा। अगले हफ़्ते भी ऐसे ही ट्रेनिंग करो।"}
 
 
 def told(facts: dict, hindi: bool = False) -> str:

@@ -1,15 +1,16 @@
 """A gentle routine for a parent at home: eight moves with a chair and a wall, chosen by fixed rules, never by a model.
 
-The words are written here in English and Hindi. Mayura puts them into the other languages once, and they are kept.
+The words are written, not translated on the way, because a parent will follow them exactly: English and Hindi here, the
+other nine languages in parents.json. Speakers of those nine still have to check them.
 """
 from __future__ import annotations
 
-import asyncio
+import json
+from pathlib import Path
 
-from .notes import translate
 from .safety import level
-from .store import Store
-from .voice import Voice
+
+_OTHERS = json.loads((Path(__file__).parent / "parents.json").read_text(encoding="utf-8"))
 
 # key: (what to avoid it for, (name, how) in English, the same in Hindi, how many)
 MOVES = {
@@ -49,35 +50,19 @@ def routine(careful: list[str]) -> list[str]:
     return [k for k, (avoid, *_) in MOVES.items() if not set(avoid) & set(careful)]
 
 
-def text(key: str, hindi: bool) -> tuple[str, str]:
-    """(name, words). A line that isn't a move has no name."""
+def text(key: str, language: str) -> tuple[str, str]:
+    """(name, words) in one of the app's languages. A line that isn't a move has no name."""
+    if own := _OTHERS.get(language):
+        return own.get(f"{key}.name", ""), own.get(f"{key}.how") or own[key]
+    hindi = language == "hi-IN"
     if key in SAY or key in LABELS:
         return "", (SAY.get(key) or LABELS[key])[hindi]
     return MOVES[key][1 + hindi]
 
 
-async def words(voice: Voice, store: Store, language: str, key: str) -> tuple[str, str]:
-    """The name and the words in any language. Kept, so each is translated once. English if that failed."""
-    if language in ("en-IN", "hi-IN"):
-        return text(key, language == "hi-IN")
-    out = []
-    for n, line in enumerate(text(key, False)):
-        place = f"parents:3:{language}:{key}:{n}"
-        kept = (await store.get(place) or b"").decode()
-        if line and not kept:
-            kept = await translate(voice, line, "en-IN", language, "classic-colloquial")
-            if key == "stop" and "112" not in kept:      # the number has to survive the translation
-                kept = ""
-            if kept:
-                await store.put(place, kept.encode(), 60 * 86400)
-        out.append(kept or line)
-    return out[0], out[1]
-
-
-async def session(voice: Voice, store: Store, language: str, careful: list[str]) -> dict:
-    keys = routine(careful)
-    ready = dict(zip([*keys, *SAY, *LABELS], await asyncio.gather(*(words(voice, store, language, k) for k in [*keys, *SAY, *LABELS])), strict=True))
-    return {"language": language, "steps": [{"key": k, "name": ready[k][0], "how": ready[k][1], "count": MOVES[k][3]} for k in keys], "say": {k: ready[k][1] for k in SAY}, "labels": {k: ready[k][1] for k in LABELS}}
+def session(language: str, careful: list[str]) -> dict:
+    steps = [{"key": k, "name": text(k, language)[0], "how": text(k, language)[1], "count": MOVES[k][3]} for k in routine(careful)]
+    return {"language": language, "steps": steps, "say": {k: text(k, language)[1] for k in SAY}, "labels": {k: text(k, language)[1] for k in LABELS}}
 
 
 def fit_to_send(note: str) -> bool:

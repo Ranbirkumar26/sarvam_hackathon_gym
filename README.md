@@ -36,7 +36,7 @@ Press **Use the camera** and put the phone or laptop where it can see your whole
 - **Big screen.** The camera fills the page, with the count, the call and the rest timer large enough to read from across the room. The alarm still covers it.
 - **A four-step tour** on the first visit, with a practice run of "Are you okay?".
 - **Gym tools.** Name, describe or photograph a machine and see the muscles it works, how to use it and what goes wrong (`live/machine.py` holds 21; anything else is marked as the AI's answer). Also which plates go on the bar, and what one set is worth at other reps.
-- **For parents.** Eight gentle chair and wall moves in the parent's language, with a message from you read out first. The moves are fixed, sore joints are left out, and it listens for "done" and "again" (`live/parents.py`).
+- **For parents.** Eight gentle chair and wall moves in the parent's language, with a message from you read out first. The moves and words are fixed, sore joints are left out, and it listens for "done" and "again" (`live/parents.py`).
 - **Hands-free.** With the camera on, say start, stop, skip, repeat or how many, in any of the 11 languages. A call for help mid-set rings the alarm.
 - **Hear my week.** The coach reads out your week. Every number is counted by rules, not written by a model.
 - **Make your own coach.** Describe a character. Sarvam 105B writes the lines, Prism checks them, and the server signs each one so it can only speak words it wrote (`live/own.py`).
