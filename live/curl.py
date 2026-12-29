@@ -12,7 +12,7 @@ import math
 from collections import deque
 from statistics import median
 
-from .engine import BLIND, MEMORY, SPARSE, Point, Rep, _mid, _seen, _tilt, pace, stuck_after
+from .engine import MOST_FRAMES, BLIND, MEMORY, SPARSE, Point, Rep, _mid, _seen, _tilt, pace, stuck_after
 from .press import FAST_DOWN, LEAN_BACK, MOVED, NEAR, PressCoach, _angle, _Frame
 
 K = 0.35               # turns forearm lengths into the arm lengths that the press rules are written in
@@ -98,6 +98,8 @@ class CurlCoach(PressCoach):
         lean = _tilt(p[f"{side}_hip"], a) if beside else None
         if beside:
             self._upper[t] = math.degrees(math.atan2(abs(b[0] - a[0]), max(b[1] - a[1], 1e-6)))
+            if len(self._upper) > MOST_FRAMES:
+                self._upper.pop(next(iter(self._upper)))
         return _Frame(t, height * K, 0.0, _angle(a, b, c), None, lean, sure[side], 9.0)
 
     def _grinding(self, f: _Frame) -> bool:

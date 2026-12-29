@@ -168,7 +168,7 @@ def test_other_sites_cannot_use_the_app(app):
     bad = {"origin": "https://evil.example"}
     assert app.post("/api/talk", json={"text": "hi"}, headers=bad).status_code == 403
     assert app.post("/api/hear", content=wav(), headers=bad).status_code == 403
-    assert app.post("/api/alert", json={"reason": "stuck"}, headers=bad).status_code == 422
+    assert app.post("/api/alert", json={"reason": "stuck"}, headers=bad).status_code == 403
     with pytest.raises(Exception), app.websocket_connect("/watch", headers=bad) as ws:
         ws.receive_json()
 

@@ -33,6 +33,7 @@ SPARSE = 0.10          # seconds between frames; past this, times are uncertain 
 QUICKEST_UP = 0.25     # seconds; standing up faster than this is a tracking jump, not a rep
 STUCK = 6.0            # seconds; a lift that takes longer has failed, however it ended
 HIDDEN = 0.78          # side view: a back that looks this much shorter at the bottom is behind a plate
+MOST_FRAMES = 3000      # about 100 seconds in one rep: that is somebody resting, not lifting
 MEMORY = 10.0          # seconds used to learn the person's standing height
 
 
@@ -246,6 +247,9 @@ class LiveCoach:
                 self._frames = [f]
             return None
 
+        if len(self._frames) >= MOST_FRAMES:
+            self._phase, self._frames = "finding", []
+            return None
         self._frames.append(f)
         low = min(self._frames, key=lambda x: x.s)
         # Timed from the hips: the knees are often hidden, and jumpy, at the bottom.

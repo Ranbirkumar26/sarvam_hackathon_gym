@@ -238,7 +238,7 @@ def test_the_pin_check_says_yes_or_no_and_counts_wrong_ones(page, monkeypatch):
         ask("guess")
     assert ask("secret1").json() == {"right": False}               # too many guesses from this address
     assert ask("x" * 200).status_code == ask(5).status_code == 422
-    assert page.post("/api/pin", json={"pin": "secret1"}, headers={"origin": "https://evil.test"}).status_code == 422
+    assert page.post("/api/pin", json={"pin": "secret1"}, headers={"origin": "https://evil.test"}).status_code == 403
     monkeypatch.setenv("ALERT_PIN", "")
     monkeypatch.setattr(server, "alerts", Alerts())
     assert ask("").json() == {"right": False}

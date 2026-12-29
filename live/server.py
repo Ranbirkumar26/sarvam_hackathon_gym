@@ -17,6 +17,7 @@ from dataclasses import replace
 from fastapi import FastAPI, Query, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.requests import ClientDisconnect
 
 from . import awake, commands, machine, meal, notes, own, parents, safety, session, talk, week
 from .alert import REASONS, Alerts
@@ -59,7 +60,7 @@ async def starting(_: FastAPI):
         task.cancel()
 
 
-app = FastAPI(title="Agla Rep", docs_url=None, redoc_url=None, lifespan=starting)
+app = FastAPI(title="Agla Rep", docs_url=None, redoc_url=None, openapi_url=None, lifespan=starting)
 store = Store()
 voice = Voice(store=store)
 alerts = Alerts()
@@ -91,6 +92,7 @@ limit = allowance("TALKS", 200, 1500)
 calls = allowance("CALLS", 3, 20)              # voice check-ins
 new_lines = allowance("NEW_LINES", 500, 4000)  # coach lines that nobody has asked for yet. One set needs about 80
 MAX_SOCKETS, MAX_OPEN = 6, 200                 # open at once, from one visitor and in total
+FASTEST = 90                                   # frames a second from one socket. Cameras send up to 60
 LONGEST_SILENCE = 900                          # seconds without a frame before a socket is closed
 open_sockets: dict[str, int] = defaultdict(int)
 
@@ -121,7 +123,35 @@ def ours(headers) -> bool:
     return not origin or origin.split("://")[-1] == headers.get("host")
 
 
+SMALL, SLOWEST = 100_000, 60                    # bytes, and seconds to send any body
+uploads = asyncio.Semaphore(12)                # recordings and photos held in memory at once. A free host has 512 MB
+sending_now: dict[str, int] = defaultdict(int)  # and by one visitor: 3
+
+
 async def read_body(request: Request, most: int) -> bytes | None:
+    """None when it is too big, too slow, or stopped halfway."""
+    try:
+        if int(request.headers.get("content-length") or 0) > most:
+            return None
+        async with asyncio.timeout(SLOWEST):
+            if most <= SMALL:
+                return await _read(request, most)
+            who = visitor(request)
+            if sending_now[who] >= 3:
+                return None
+            sending_now[who] += 1
+            try:
+                async with uploads:
+                    return await _read(request, most)
+            finally:
+                sending_now[who] -= 1
+                if not sending_now[who]:
+                    del sending_now[who]
+    except (TimeoutError, ValueError, ClientDisconnect):
+        return None
+
+
+async def _read(request: Request, most: int) -> bytes | None:
     data = bytearray()
     async for part in request.stream():
         data += part
@@ -130,13 +160,22 @@ async def read_body(request: Request, most: int) -> bytes | None:
     return bytes(data)
 
 
-async def read_json(request: Request, most: int = 16000) -> dict | None:
-    raw = await read_body(request, most)
+def parsed(raw: bytes | None) -> dict | None:
+    """JSON from outside. Half characters, which JSON allows and nothing else can store, become question marks."""
     try:
         body = json.loads(raw) if raw else None
+        return json.loads(json.dumps(body, ensure_ascii=False).encode("utf-8", "replace")) if isinstance(body, dict) else None
     except (ValueError, RecursionError):
         return None
-    return body if isinstance(body, dict) else None
+
+
+def tongue(code: object) -> str:
+    """One of the coach's languages. English for anything else."""
+    return code if isinstance(code, str) and code in LANGUAGES else "en-IN"
+
+
+async def read_json(request: Request, most: int = 16000) -> dict | None:
+    return parsed(await read_body(request, most))
 
 
 def read_frame(message: str) -> tuple[float, dict[str, Point] | None, bool]:
@@ -153,6 +192,22 @@ def read_frame(message: str) -> tuple[float, dict[str, Point] | None, bool]:
     if not all(map(math.isfinite, n)):
         raise ValueError("numbers must be finite")
     return t, {name: (n[i * 3], n[i * 3 + 1], n[i * 3 + 2]) for i, name in enumerate(JOINTS)}, False
+
+
+class Pace:
+    """Makes a socket that sends far too much wait, so it can't take the processor from everybody else."""
+
+    def __init__(self) -> None:
+        self.began, self.n = time.monotonic(), 0
+
+    async def wait(self) -> None:
+        self.n += 1
+        if self.n < FASTEST:
+            return
+        took = time.monotonic() - self.began
+        if took < 1:
+            await asyncio.sleep(1 - took)
+        self.began, self.n = time.monotonic(), 0
 
 
 @asynccontextmanager
@@ -192,9 +247,11 @@ async def live(ws: WebSocket, exercise: str = "squat", target: int = 8, level: s
 async def coaching(ws: WebSocket, exercise: str, target: int, level: str, adjust: float, before: Past | None, who: str) -> None:
     await ws.accept()
     coach, cues = LiveCoach() if exercise == "squat" else CurlCoach() if exercise == "curl" else PressCoach(exercise), Cues(exercise, target, level, adjust, before, who)
+    pace = Pace()
     try:
         await ws.send_json({"opening": cues.opening()})
         while True:
+            await pace.wait()
             try:
                 t, points, over = read_frame(await asyncio.wait_for(ws.receive_text(), LONGEST_SILENCE))
             except (ValueError, KeyError, TypeError, AttributeError):
@@ -226,8 +283,10 @@ async def watching(ws: WebSocket, exercise: str = "squat") -> None:
 
 async def guarding(ws: WebSocket, watch: Watch) -> None:
     await ws.accept()
+    pace = Pace()
     try:
         while True:
+            await pace.wait()
             try:
                 t, points, _ = read_frame(await asyncio.wait_for(ws.receive_text(), LONGEST_SILENCE))
             except (ValueError, KeyError, TypeError, AttributeError):
@@ -395,12 +454,9 @@ async def check_meal(request: Request, eats: str = Query("", max_length=10), coa
     data = await read_body(request, meal.MAX_PHOTO)
     photo, text = meal.photo_type(data or b""), ""
     if data and not photo:
-        try:
-            body = json.loads(data)
-            text = " ".join(str(body["text"]).split())[:meal.MAX_WORDS] if isinstance(body["text"], str) else ""
-        except (ValueError, KeyError, TypeError, RecursionError):
-            pass
-    coach = coach if coach in LANGUAGES else "en-IN"
+        said = (parsed(data) or {}).get("text")
+        text = " ".join(said.split())[:meal.MAX_WORDS] if isinstance(said, str) else ""
+    coach = tongue(coach)
     if text and (answer := talk.first(text, coach if coach == "hi-IN" else "en-IN")):      # the safety rules come first, here too
         return answer | {"items": [], "sound": f"safety/{answer['language']}/{answer['key']}.wav"}
     if problem := await paid(request, bool(photo or text), "Say what you ate, or send a photo (JPG or PNG)."):
@@ -443,12 +499,9 @@ async def explain_machine(request: Request, coach: str = Query("en-IN", max_leng
     data = await read_body(request, meal.MAX_PHOTO)
     photo, text = meal.photo_type(data or b""), ""
     if data and not photo:
-        try:
-            body = json.loads(data)
-            text = " ".join(str(body["text"]).split())[:machine.MOST] if isinstance(body["text"], str) else ""
-        except (ValueError, KeyError, TypeError, RecursionError):
-            pass
-    coach = coach if coach in LANGUAGES else "en-IN"
+        said = (parsed(data) or {}).get("text")
+        text = " ".join(said.split())[:machine.MOST] if isinstance(said, str) else ""
+    coach = tongue(coach)
     if text and (answer := talk.first(text, coach if coach == "hi-IN" else "en-IN")):
         return answer | {"sound": f"safety/{answer['language']}/{answer['key']}.wav"}
     if problem := await paid(request, bool(photo or text), "Name a machine, or send a photo (JPG or PNG)."):
@@ -468,7 +521,7 @@ async def explain_machine(request: Request, coach: str = Query("en-IN", max_leng
 async def say_week(request: Request):
     """The visitor's week, in the coach's voice. Rules choose the words and every number is counted, so nothing can be made up."""
     body = await read_json(request, 60000) or {}
-    coach = body.get("coach") if body.get("coach") in LANGUAGES else "en-IN"
+    coach = tongue(body.get("coach"))
     try:
         facts = week.report(week.tidy(body.get("sets"), time.time()), time.time())
     except ValueError:
@@ -488,7 +541,8 @@ async def parents_session(request: Request):
     body = await read_json(request) or {}
     language, note = body.get("language"), body.get("note") or ""
     careful = body.get("careful") or []
-    good = language in LANGUAGES and isinstance(note, str) and isinstance(careful, list) and all(c in parents.CAREFUL for c in careful)
+    good = (isinstance(language, str) and language in LANGUAGES and isinstance(note, str) and isinstance(careful, list) and len(careful) <= 9
+            and all(isinstance(c, str) and c in parents.CAREFUL for c in careful))
     if problem := await paid(request, good, "That isn't something I can plan for."):
         return problem
     note = " ".join(note.split())[:parents.MOST]
@@ -742,7 +796,8 @@ POLICY = ("default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob:; worke
 async def headers(request, call_next):
     began, name = time.monotonic(), secrets.token_hex(6)
     try:
-        response = await call_next(request)
+        # A page on another site is turned away before anything it sends is read.
+        response = await call_next(request) if request.method in ("GET", "HEAD") or ours(request.headers) else refuse(403, "Use the app's own page.")
     except Exception as e:
         log("crash", id=name, method=request.method, route=route(request), error=type(e).__name__)
         raise
@@ -754,6 +809,7 @@ async def headers(request, call_next):
     response.headers["Strict-Transport-Security"] = "max-age=31536000"
     response.headers["Referrer-Policy"] = "same-origin"
     response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Cross-Origin-Opener-Policy"] = "same-origin"
     response.headers["Permissions-Policy"] = "camera=(self), microphone=(self)"
     response.headers["Content-Security-Policy"] = POLICY
     kept = next((age for start, age in KEPT.items() if request.url.path.startswith(start)), 0) if response.status_code < 400 else 0

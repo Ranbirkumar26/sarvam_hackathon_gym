@@ -104,7 +104,7 @@ async def unfit(voice: Voice, text: str) -> bool:
 
 def wish(body: dict) -> tuple[str, str, str] | None:
     name, about, language = words(body.get("name"), 30), words(body.get("about"), 200), body.get("language")
-    return (name, about, language) if name and len(about.split()) >= 3 and language in LANGUAGES else None
+    return (name, about, language) if name and len(about.split()) >= 3 and isinstance(language, str) and language in LANGUAGES else None
 
 
 async def speak(voice: Voice, language: str, text: str, tone: str, name: str, speed: str, may_make):

@@ -133,7 +133,7 @@ function position(p, t) {
   answerNow = lost(answerNow, sizeNow);
   const inSet = cam.on, waits = inSet ? ["standing", "ready", "finding"].includes(phase) : !$("go").hidden && !$("go").disabled && !reps.length;
   const free = waits && !micOn && !speaking() && !active() && !document.hidden;
-  const say = guide.next(answerNow, t, { free, inSet }), key = guide.now.key, sign = $("place");
+  const say = guide.next(answerNow, t, { free, inSet }), key = guide.now.key, sign = $("stand");
   sign.hidden = !key || key === "good" && inSet || !inSet && !!reps.length;
   if (key && sign.dataset.key !== key + lang) { sign.dataset.key = key + lang; sign.className = `place ${key === "good" ? "good" : "off"}`; sign.lang = lang.slice(0, 2); sign.textContent = info.lines[`place_${key}`][lang]; }
   if (!say) return;
@@ -579,7 +579,7 @@ function closeCamera() {
   if (!cam) return;
   const old = cam;
   cam = null;
-  old.clips.close().catch(() => {}); showTaping(false); $("rec").hidden = $("place").hidden = true;
+  old.clips.close().catch(() => {}); showTaping(false); $("rec").hidden = $("stand").hidden = true;
   old.watch?.close(); ears?.close(); ears = null;
   old.lock?.release().catch(() => {});
   old.stream.getTracks().forEach(t => t.stop());
