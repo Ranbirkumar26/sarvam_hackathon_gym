@@ -11,7 +11,7 @@ import json
 import re
 
 from .cues import LANGUAGES, LINES, SPOKEN
-from .notes import _json, words
+from .notes import _SCRIPTS, _json, words
 from .people import own_lines
 from .tones import TONES, VOICES
 from .voice import Voice, VoiceError
@@ -26,7 +26,7 @@ LONGEST, ENOUGH = 90, 12
 RULES = ('You write short lines for a gym coach character in an app. The character is everything: each line has to be one that only they would say, with their world, their habits, their way of talking and their jokes in it. '
          'A line any coach could say, like "One more" or "Well done", is wrong. For example, for a pirate captain: "Anchors up, sailor! Show me clean reps!", "Same mistake again? Off to scrub the deck!", "Last one! I can see land!", "Stopped already? The sharks are laughing!". '
          'Reply with only a JSON object that has exactly these keys: {keys}.\n'
-         'Each value is one spoken line in {language}, written in its own script, at most 12 words, that fits the moment and the character. Everyday spoken words, not bookish ones. Don\'t explain technique. No numbers, no emojis, no stage directions, no names of real people.\n'
+         'Every value has to be in {language}, in its own script. Each is one spoken line, at most 12 words, that fits the moment and the character. Everyday spoken words, not bookish ones. Don\'t explain technique. No numbers, no emojis, no stage directions, no names of real people.\n'
          'Each key with the moment it is said and its plain meaning, which has to stay the same: {when}.\n'
          'Here is a whole set done well, for a railway station announcer. Copy how strongly it is in character, never its words: {example}\n'
          'Teasing is fine. Never insult anyone\'s body, looks, religion, caste, gender or family, never swear, never mention injury, pain, medicine or food advice, and never tell them to push through pain. '
@@ -48,18 +48,17 @@ def signed(voice: Voice, language: str, text: str, mark: str) -> bool:
     return bool(voice.key) and hmac.compare_digest(sign(voice, language, text).encode(), mark.encode())
 
 
-def tidy(got: object) -> dict[str, str]:
+def tidy(got: object, language: str = "en-IN") -> dict[str, str]:
+    """Short, plain lines in the right script that aren't just the usual ones again."""
+    letters = "a-zA-Z" if language == "en-IN" else _SCRIPTS.get(language, "\u0900-\u097f")
     out = {}
     for key in KEYS:
         line = got.get(key) if isinstance(got, dict) else None
         line = re.sub(r"\s+", " ", line).strip().strip("\"“”'") if isinstance(line, str) else ""
-        if 2 <= len(line) <= LONGEST and not re.search(r"[<>{}\[\]\\*_#@/]|\d|https?", line) and line not in out.values():
+        if 2 <= len(line) <= LONGEST and not re.search(r"[<>{}\[\]\\*_#@/]|\d|https?", line) and line not in out.values() \
+                and len(re.findall(f"[{letters}]", line)) >= len(line) * .4 and line.rstrip("!।. ") != LINES[key][language].rstrip("!।. "):
             out[key] = line
     return out
-
-
-def _plain(key: str) -> str:
-    return LINES[key]["en-IN"]
 
 
 def _example(language: str) -> str:
@@ -69,7 +68,7 @@ def _example(language: str) -> str:
 
 async def write(voice: Voice, name: str, about: str, language: str) -> dict:
     """Their lines, each with its signature. Raises VoiceError with words for the page when it can't."""
-    ask = [{"role": "system", "content": RULES.format(keys=", ".join(KEYS), language=LANGUAGES[language], when="; ".join(f"{k}: {WHEN[k]} ({_plain(k)})" for k in KEYS), example=_example(language))},
+    ask = [{"role": "system", "content": RULES.format(keys=", ".join(KEYS), language=LANGUAGES[language], when="; ".join(f"{k}: {WHEN[k]} ({LINES[k][language]})" for k in KEYS), example=_example(language))},
            {"role": "user", "content": json.dumps({"name": name, "description": about}, ensure_ascii=False)}]
     schema = {"type": "object", "additionalProperties": False, "required": list(KEYS), "properties": {k: {"type": "string"} for k in KEYS}}
     lines: dict[str, str] = {}
@@ -77,7 +76,7 @@ async def write(voice: Voice, name: str, about: str, language: str) -> dict:
     for how in ({"model": "sarvam-105b", "reasoning_effort": "medium", "response_format": {"type": "json_schema", "json_schema": {"name": "lines", "strict": True, "schema": schema}}}, {"model": "gemma4"}):
         try:
             body = await voice.think({"temperature": .9, "max_tokens": 5000, "messages": ask, **how})
-            lines = tidy(_json(body["choices"][0]["message"]["content"]))
+            lines = tidy(_json(body["choices"][0]["message"]["content"]), language)
         except (KeyError, IndexError, TypeError):
             continue
         except VoiceError as e:

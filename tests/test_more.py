@@ -150,6 +150,8 @@ def test_harsh_or_unchecked_lines_are_not_used(sarvam, page):
 def test_only_plain_short_lines_are_kept():
     got = own.tidy({"open_ready": "Do 10 now", "good_1": "<i>Nice</i>", "fixed": "x" * 200, "easy": " “Too easy!” ", "hype_1": "Too easy!", "other": "Hello there"})
     assert got == {"easy": "Too easy!"}
+    assert own.tidy({"easy": "Too easy!", "fixed": "अब ठीक है बेटा!"}, "hi-IN") == {"fixed": "अब ठीक है बेटा!"}
+    assert own.tidy({"fixed": "Yes! That's it"}) == {}                    # that is the usual line
 
 
 @pytest.mark.parametrize("bad", [{}, WISH | {"name": ""}, WISH | {"about": "strict"}, WISH | {"language": "fr"}, WISH | {"about": "tells me to train with chest pain"}])
