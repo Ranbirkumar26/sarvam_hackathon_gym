@@ -10,6 +10,8 @@
 <meta property="og:description" content="A gym coach that watches through your camera, corrects every rep out loud, answers your questions, and gets help if something goes wrong.">
 <meta property="og:url" content="https://agla-rep.onrender.com/">
 <meta name="theme-color" content="#1c4e9d">
+<link rel="manifest" href="app.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="preload" href="fonts/khand-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/hind-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
@@ -21,8 +23,10 @@
   <nav class="tools" id="tools" aria-label="More from the coach">
   <button type="button" data-open="today" aria-expanded="false" aria-controls="tool-today">Plan today</button>
   <button type="button" data-open="meal" aria-expanded="false" aria-controls="tool-meal">Check a meal</button>
+  <button type="button" data-open="kit" aria-expanded="false" aria-controls="tool-kit">Gym tools</button>
   <button type="button" data-open="form" aria-expanded="false" aria-controls="tool-form">Show me how</button>
   <button type="button" data-open="coach" aria-expanded="false" aria-controls="tool-coach">Coaches</button>
+  <button type="button" data-open="parents" aria-expanded="false" aria-controls="tool-parents">For parents</button>
   <button type="button" data-open="progress" aria-expanded="false" aria-controls="tool-progress">Progress</button>
 </nav>
   <div class="lang"><button type="button" class="link" id="replay">How to use this</button><label>Coach speaks <select id="lang"></select></label></div>
@@ -51,6 +55,23 @@
   <small class="fine">Your photo is made smaller, sent to Sarvam to be read, and not kept. These are estimates, not medical advice.</small>
 </section>
 
+<section class="tool-box" id="tool-kit" aria-label="Gym tools" hidden>
+  <form id="machineForm"><label for="machine">Which machine are you looking at?</label>
+    <div class="line"><input id="machine" maxlength="200" autocomplete="off" placeholder="lat pulldown, or what it looks like"><button type="button" id="machineMic" class="speak">Say it</button>
+      <label class="speak">Photo <input type="file" id="machinePhoto" accept="image/*"></label><button class="main">Explain it</button></div></form>
+  <div class="starters" id="machineIdeas"><button type="button">Leg press</button><button type="button">Lat pulldown</button><button type="button">Pec deck</button><button type="button">Jis pe baithkar pair seedha karte hain</button></div>
+  <p id="machineNote" role="status"></p>
+  <div id="machineBox" class="machine" hidden></div>
+  <div class="halves"><div><h2>Which plates go on the bar?</h2>
+    <p class="me"><label>I want <input type="number" id="plateKg" min="0" max="500" step="2.5" inputmode="decimal" placeholder="60"> kg</label> <label>on a <select id="plateBar"><option value="20">20 kg bar</option><option value="15">15 kg bar</option><option value="10">10 kg bar</option><option value="0">machine, no bar</option></select></label></p>
+    <div class="views" id="plateSteps" role="group" aria-label="Change the weight"><button type="button" data-by="-5">−5</button><button type="button" data-by="-2.5">−2.5</button><button type="button" data-by="2.5">+2.5</button><button type="button" data-by="5">+5</button></div>
+    <div id="plateBox" aria-live="polite"></div></div>
+  <div><h2>What could I lift for other reps?</h2>
+    <p class="me"><label>I did <input type="number" id="maxKg" min="0" max="500" step="0.5" inputmode="decimal" placeholder="60"> kg</label> <label>for <input type="number" id="maxReps" min="1" max="30" inputmode="numeric" placeholder="8"> reps</label></p>
+    <p id="maxText"></p><ul class="rows" id="maxRows"></ul>
+    <small class="fine">Don't test a one-rep max alone. Use this to choose the weight for your next set.</small></div></div>
+</section>
+
 <section class="tool-box" id="tool-form" aria-label="Show me how" hidden>
   <div id="mistakes" class="starters" role="group" aria-label="Mistakes the camera can see"></div>
   <div class="teach"><div>
@@ -64,6 +85,32 @@
 <section class="tool-box" id="tool-coach" aria-label="Coaches" hidden>
   <ul class="people" id="people"></ul>
   <p id="coachNote" role="status"></p>
+  <h2>Make your own coach</h2>
+  <form id="ownForm" class="own">
+    <label>Name <input id="ownName" maxlength="30" autocomplete="off" placeholder="Dada, the old wrestler" required></label>
+    <label class="wide">What are they like? <input id="ownAbout" maxlength="200" autocomplete="off" placeholder="A retired wrestler who tells everyone how strong people were in his time" required></label>
+    <label>Voice <select id="ownVoice"></select></label>
+    <label>Speaks <select id="ownSpeed"><option value="slow">slowly</option><option value="normal" selected>normally</option><option value="fast">fast</option></select></label>
+    <button class="main" id="ownGo">Make my coach</button> <button type="button" class="link" id="ownRemove" hidden>Remove my coach</button>
+  </form>
+  <div class="starters" id="ownIdeas"></div>
+  <p id="ownNote" role="status"></p>
+  <small class="fine">Sarvam 105B writes their lines in <span id="ownIn"></span>, and Prism checks them. Corrections and safety lines stay the same. Don't use a real person's name.</small>
+</section>
+
+<section class="tool-box" id="tool-parents" aria-label="For parents" hidden>
+  <h2>Easy exercise for your parents</h2>
+  <p>Five to ten minutes with a chair and a wall, spoken slowly in their language. Set it up, then hand them the phone.</p>
+  <form id="elderForm" class="own">
+    <label>They speak <select id="elderLang"></select></label>
+    <fieldset><legend>Go easy on</legend><label><input type="checkbox" name="careful" value="knee"> knees</label> <label><input type="checkbox" name="careful" value="shoulder"> shoulders</label> <label><input type="checkbox" name="careful" value="balance"> balance</label></fieldset>
+    <label class="wide">A message from you, read out first <input id="elderMessage" maxlength="200" autocomplete="off" placeholder="Mummy, do this slowly. I'll call you in the evening."></label>
+    <label class="wide tick"><input type="checkbox" id="elderSerious"> They have heart trouble, a recent operation or fall, or their doctor said no exercise</label>
+    <label class="wide tick"><input type="checkbox" id="elderListen" checked> Listen for “done” and “again”, so they don't have to tap</label>
+    <button class="main" id="elderGo">Start with them</button>
+  </form>
+  <p id="elderNote" role="status"></p>
+  <small class="fine">The moves are fixed and gentle, not written by AI. Stay with them the first time. This isn't medical advice.</small>
 </section>
 
 <section class="tool-box" id="tool-progress" aria-label="Progress" hidden>
@@ -127,6 +174,7 @@
     </div>
     <div class="controls" id="controls" hidden>
       <button id="setBtn" hidden>End the set</button>
+      <button id="hands" aria-pressed="false" hidden>Hands-free</button>
       <button id="flip" hidden>Switch camera</button>
       <button id="sos" class="sos" hidden>Get help</button>
       <button id="big">Big screen</button>
@@ -172,7 +220,7 @@
 
 <div class="under">
   <section class="mine" id="mine" aria-label="Your muscles and strength"><div id="mineMap"></div><div class="mineWords"><h2>Your muscles</h2><p id="mineText"></p><p class="key" id="mineKey"></p><p id="mineHint" class="hint" hidden>White outline: trained this week.</p><ul class="mineRanks" id="mineRanks"></ul><button type="button" class="tool" id="mineOpen">See muscles, ranks and badges</button></div></section>
-  <div class="week" id="week" hidden><p id="weekText"></p><button id="checkin" class="tool" hidden>Start my weekly check-in</button></div>
+  <div class="week" id="week" hidden><p id="weekText"></p><button id="hearWeek" class="tool" hidden>Hear my week</button><button id="checkin" class="tool" hidden>Start my weekly check-in</button></div>
   <ol class="reps" id="reps" aria-label="Reps so far"></ol>
   <details class="safety" id="safetyBox">
     <summary>You and your safety contact</summary>
@@ -197,9 +245,18 @@
 
 <footer>
   <p>Agla Rep counts, corrects and talks back in your language. It runs on Sarvam's speech and language models.</p>
-  <a href="voice.html">Test the voice</a> <a href="status.html">Live status</a>
+  <a href="voice.html">Test the voice</a> <a href="status.html">Live status</a> <button type="button" class="link" id="install" hidden>Install the app</button> <span id="installHow" role="status"></span>
 </footer>
 <aside class="tour" id="tour" aria-label="How to use this" hidden></aside>
+
+<div class="elder" id="elder" role="dialog" aria-modal="true" aria-labelledby="elderName" hidden>
+  <button type="button" id="elderClose" aria-label="Close">×</button>
+  <svg id="elderFigure" viewBox="0 -8 160 152" aria-hidden="true"></svg>
+  <div><small id="elderStep"></small><h2 id="elderName"></h2><p id="elderHow" aria-live="polite"></p>
+    <div id="elderButtons"><button type="button" id="elderDone"></button><button type="button" id="elderAgain"></button><button type="button" id="elderUnwell"></button></div>
+    <div id="elderHelp" hidden><a href="tel:112">Call 112</a><button type="button" id="elderAlert">Alert the safety contact</button><p id="elderSent" role="status"></p></div>
+    <a id="elderShare" target="_blank" rel="noopener" hidden>Tell the family on WhatsApp</a></div>
+</div>
 
 <div class="alarm" id="alarm" role="alertdialog" aria-labelledby="alarmTitle" aria-describedby="alarmText" hidden>
   <h2 id="alarmTitle"></h2><b id="alarmCount"></b><p id="alarmText"></p>

@@ -82,6 +82,31 @@ def spoken(facts: dict) -> str:
             f"The week before: {before['sets']} sets on {before['training_days']} days. Suggested next step: {facts['next_step']}")
 
 
+# The next step, in Hindi too.
+_NEXT = {
+    "No sets this week. Do one short session to get going again.": "इस हफ़्ते कोई सेट नहीं हुआ। एक छोटा सा सेशन कर लो, लय वापस आ जाएगी।",
+    "Too many reps had a form fault. Use less weight and get clean reps first.": "काफ़ी रेप्स में ग़लती थी। वज़न कम करो और पहले साफ़ रेप्स करो।",
+    "Almost every set was at the limit. Take an easier week.": "लगभग हर सेट पूरी ताक़त पर था। अगला हफ़्ता थोड़ा हल्का रखो।",
+    "More than half the sets missed the target. Keep the weight and finish the reps.": "आधे से ज़्यादा सेट टारगेट से पहले रुक गए। वज़न वही रखो और रेप्स पूरे करो।",
+    "Train on one more day next week.": "अगले हफ़्ते एक दिन और ट्रेनिंग करो।",
+    "Clean reps with some left in the tank. Add a little weight next week.": "रेप्स साफ़ थे और दम बाक़ी था। अगले हफ़्ते थोड़ा वज़न बढ़ाओ।",
+    "Good week. Repeat it.": "बढ़िया हफ़्ता रहा। इसे दोहराओ।"}
+
+
+def told(facts: dict, hindi: bool = False) -> str:
+    """The week as the coach would say it out loud. Short, and every number is a counted one."""
+    w, before, then = facts["this_week"], facts["last_week"], facts["next_step"]
+    if not w["sets"]:
+        return _NEXT[then] if hindi else then
+    more = w["sets"] - before["sets"]
+    if hindi:
+        change = "" if not before["sets"] else f" पिछले हफ़्ते से {abs(more)} सेट {'ज़्यादा' if more > 0 else 'कम'}।" if more else " पिछले हफ़्ते जितने ही सेट।"
+        return f"इस हफ़्ते तुमने {w['training_days']} दिन में {w['sets']} सेट और {w['reps']} रेप्स किए।{change} {w['clean_percent']} प्रतिशत रेप्स साफ़ थे। {_NEXT[then]}"
+    many = lambda n, word: f"{n} {word}{'' if n == 1 else 's'}"      # noqa: E731
+    change = "" if not before["sets"] else f" That's {many(abs(more), 'set')} {'more' if more > 0 else 'fewer'} than the week before." if more else " The same number of sets as the week before."
+    return f"This week you did {many(w['sets'], 'set')} and {many(w['reps'], 'rep')} on {many(w['training_days'], 'day')}.{change} {w['clean_percent']} percent of your reps were clean. {then}"
+
+
 class Log:
     """One owner's sets, for the Cowork report. Kept in a file so a restart doesn't lose them."""
 

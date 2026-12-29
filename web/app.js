@@ -1,5 +1,5 @@
 import { loadBar, showLift } from "./lifter.js";
-import { pickedVoice, preload, say, sayLine, silence, speakAs, wake } from "./sound.js";
+import { address, pickedVoice, preload, say, sayLine, silence, speakAs, wake } from "./sound.js";
 import { Ears, understand } from "./ears.js";
 import { active, check, line, okay, outcome, prepare, ring, setUp, tell } from "./alarm.js";
 import { before, forget, remember, sets } from "./history.js";
@@ -8,6 +8,7 @@ import { STARTERS } from "./starters.js";
 import { face } from "./coaches.js";
 import * as tour from "./tour.js";
 import * as big from "./big.js";
+import { dress, load as loadOwn } from "./own.js";
 
 const $ = id => document.getElementById(id);
 const video = $("video"), overlay = $("overlay"), pen = overlay.getContext("2d");
@@ -75,7 +76,7 @@ async function loadVoice() {
   return problem && `${problem} Using this browser's voice for missing lines.`;
 }
 // Rep calls stay quiet while someone is talking to the coach, or during an emergency.
-const speak = (cue, after = false) => micOn || active() ? Promise.resolve() : say(info, lang, cue.clips, after);
+const speak = (cue, after = false) => { lastCue = cue; return micOn || active() ? Promise.resolve() : say(info, lang, cue.clips, after); };
 
 function showEffort(cue) {
   effort = cue.rpe;
@@ -178,7 +179,7 @@ function reset() {
   closeCamera();
   video.removeAttribute("src"); video.load();
   video.hidden = overlay.hidden = $("go").hidden = $("controls").hidden = true;
-  $("setBtn").hidden = $("flip").hidden = $("sos").hidden = true; big.leave();
+  $("hands").hidden = $("setBtn").hidden = $("flip").hidden = $("sos").hidden = true; big.leave();
   $("pause").hidden = $("again").hidden = $("progress").hidden = false; $("other").textContent = "Other video";
   $("drop").hidden = false; $("pick").textContent = LIFTS[lift].pick; $("sample").hidden = !info.sample || lift !== "squat"; $("file").value = "";
   reps = []; $("reps").replaceChildren(); $("checks").replaceChildren(); $("after").replaceChildren(); viewShown = ""; gauge(null); rack(); showLift(lift);
@@ -208,7 +209,7 @@ async function start() {
   wake();
   if (cam) source = `camera ${Date.now()}`; else video.currentTime = 0;
   pace.t = null;
-  const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/live?${new URLSearchParams({ exercise: lift, target: target(), level: $("level").value, who: coach, adjust: store.get(`effort ${lift}`) || 0,
+  const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/live?${new URLSearchParams({ exercise: lift, target: target(), level: $("level").value, who: coach === "own" ? "coach" : coach, adjust: store.get(`effort ${lift}`) || 0,
     past: before(lift, weight(), source) })}`);
   socket = ws;
   const greeting = new Promise(done => { opened = done; });
@@ -297,7 +298,10 @@ function keepUp(t) {
 const joints = () => latest && JOINTS.map(i => ({ x: latest[i].x, y: latest[i].y, v: latest[i].visibility }));
 
 function answer(m) {
-  if (m.opening) return opened(m);
+  if (m.opening) return opened({ opening: dress(m.opening, lang) });
+  if (m.grind) m.grind = dress(m.grind, lang);
+  if (m.rep) m.rep.cue = dress(m.rep.cue, lang);
+  if (m.verdict) m.verdict = dress(m.verdict, lang);
   waiting--; phase = m.phase;
   if (m.phase === "finding" && !ended) {
     unseenSince ??= m.t;
@@ -476,7 +480,7 @@ async function openCamera() {
     cam = { stream, began: performance.now(), on: false, moved: 0, watch: null, mute: silent };
     for (const e of [video, overlay]) { e.hidden = false; e.classList.toggle("mirror", facing === "user"); }
     $("drop").hidden = $("sample").hidden = true; $("controls").hidden = false;
-    $("pause").hidden = $("again").hidden = $("progress").hidden = true; $("flip").hidden = $("sos").hidden = false; $("other").textContent = "Close the camera";
+    $("pause").hidden = $("again").hidden = $("progress").hidden = true; $("flip").hidden = $("sos").hidden = false; $("hands").hidden = !stream.getAudioTracks().length || !info.voice; $("other").textContent = "Close the camera";
     $("go").hidden = false; $("go").disabled = true; $("go").textContent = "Getting ready…";
     call("Getting ready.", "Loading the body tracker and the coach's voice.");
     const mine = cam;
@@ -484,7 +488,7 @@ async function openCamera() {
     const [, trouble] = await Promise.all([loadPose(true), loadVoice(), prepare(lang)]);
     if (cam !== mine) return;
     latest = null; pose.reset(); await pose.send({ image: video });
-    lookOut(); see(mine); stayAwake();
+    lookOut(); see(mine); stayAwake(); handsFree(mine);
     note([silent, trouble].filter(Boolean).join(" "));
     call("Ready.", LIFTS[lift].film);
     $("go").disabled = false; $("go").textContent = "Start the set"; $("go").focus();
@@ -646,6 +650,46 @@ async function listenOnce(tell) {
   } catch (e) { tell(e.message || "That didn't work. Try again."); return ""; }
 }
 
+/* One short order while a routine is running, as { command, level }. null when nobody spoke or something else took the microphone. */
+async function listenForOrder(wait) {
+  if (!info.voice || micOn || active()) return null;
+  try { wake(); if (!await openEars()) return null; } catch { return null; }
+  const sound = await ears.listen(wait, () => {}, .8);
+  if (!sound || active()) return null;
+  try { return await understand(sound); } catch { return { command: "", level: "none" }; }
+}
+
+/* Hands-free: while the camera is on, short orders work without touching anything, and a call for help rings the alarm mid-set. */
+const LONG = 44 + 4 * 32000, MOST_ORDERS = 60;       // an order is short. Four seconds of talk is somebody else, and isn't sent anywhere
+let hands = store.get("hands free") === "on";
+function showHands() { $("hands").setAttribute("aria-pressed", hands); $("hands").textContent = hands ? "Hands-free is on" : "Hands-free"; }
+async function handsFree(mine) {
+  showHands();
+  if (mine.hands || !ears) return;
+  mine.hands = true;
+  for (let sent = 0; hands && cam === mine && sent < MOST_ORDERS;) {
+    if (micOn || active() || !ears) { await new Promise(done => setTimeout(done, 400)); continue; }
+    const sound = await ears.listen(30, () => {}, .7);
+    if (!sound || sound.size > LONG || micOn || active() || cam !== mine || !hands) { await new Promise(done => setTimeout(done, 100)); continue; }
+    sent++;
+    try { obey(await understand(sound), mine); } catch { /* the next one may work */ }
+  }
+  mine.hands = false;
+  if (hands && cam === mine) { hands = false; showHands(); note("Hands-free is off after a lot of listening. Press it to turn it on again."); }
+}
+let lastCue = null;
+function obey({ command, level }, mine) {
+  if (cam !== mine || active()) return;
+  if (level === "sos" || level === "red") return ring("asked");
+  const n = reps.filter(r => r.counted).length;
+  if (command === "start" && !cam.on && !$("go").hidden && !$("go").disabled) return start();
+  if (["stop", "done"].includes(command) && cam.on) return endSet();
+  if (command === "stop") return silence();
+  if (command === "skip") return cam.on ? endSet() : tools.skip();
+  if (command === "repeat" && lastCue) return speak(lastCue);
+  if (command === "count" && cam.on) { note(`${n} done, ${Math.max(0, target() - n)} to go.`); if (n && n <= 20) speak({ clips: [{ key: `count_${n}`, tone: "count", strain: 0 }] }); }
+}
+
 /* A set said out loud, for when the camera wasn't on. Sarvam Dictate turns it into numbers. */
 async function logSet() {
   if (micOn) return ears.stop();
@@ -762,7 +806,7 @@ async function showWeek() {
   } catch { return; }
   const w = week.this_week;
   $("weekText").textContent = !w.sets ? sets().length ? "No sets in the last 7 days." : "Your week shows up here after your first set." : `Last 7 days: ${w.sets} ${w.sets === 1 ? "set" : "sets"} on ${w.training_days} ${w.training_days === 1 ? "day" : "days"}, ${w.reps} reps, ${w.clean_percent}% clean. ${week.next_step}`;
-  $("checkin").hidden = !info.checkin;
+  $("checkin").hidden = !info.checkin; $("hearWeek").hidden = !w.sets || !info.voice;
   $("week").hidden = false;
   if (info.report && $("pin").value) fetch("api/week", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pin: $("pin").value, sets: all }) }).catch(() => {});
 }
@@ -828,6 +872,7 @@ function showHow() {
 async function message() { offering = false; $("hearing").textContent = "Telling your contact…"; $("hearing").textContent = outcome(await tell("symptoms")); }
 
 $("cam").onclick = openCamera;
+$("hands").onclick = () => { hands = !hands; store.set("hands free", hands ? "on" : "off"); showHands(); note(hands ? "Say start, stop, skip, repeat or how many. Short words only, in any of the 11 languages." : ""); if (hands && cam) handsFree(cam); else ears?.stop(); };
 $("flip").onclick = () => { facing = facing === "user" ? "environment" : "user"; closeCamera(); openCamera(); };
 $("setBtn").onclick = endSet;
 $("sos").onclick = () => ring("asked");
@@ -925,6 +970,7 @@ for (const [key, name] of Object.entries(info.exercises)) {
 $("level").replaceChildren(...Object.entries(info.levels).map(([key, name]) => new Option(name.toLowerCase(), key)));
 $("level").value = store.get("level") in info.levels ? store.get("level") : "strict";
 $("level").onchange = async () => { store.set("level", $("level").value); if (!$("go").hidden) note(await loadVoice()); };
+loadOwn({ info, keep: store, lang: () => lang, coach: () => coach, pickCoach: id => pickCoach(id) });
 if (store.get("who") in info.people) coach = store.get("who");
 const meet = () => { speakAs(who()); suggestions(); $("whomFace").innerHTML = face(coach); $("whomName").textContent = who().name; $("whomTongue").textContent = `Speaks ${info.languages[lang]}`; $("who").textContent = coach === "coach" ? "the coach" : who().name; };
 async function pickCoach(id) { coach = id; store.set("who", id); meet(); if (!$("go").hidden) note(await loadVoice()); }
@@ -952,16 +998,25 @@ const lent = { info, keep: store, open: tools.open, coach: () => coach, pickCoac
   hear: async (id, l) => {
     if (cam?.on || active()) return;
     wake(); silence(); speakAs(info.people[id]);
-    try { for (const [key, tone] of [["open_ready", "steady"], ["last_one", "hype"]]) { const k = info.people[id].own.includes(key) ? `${id}.${key}` : key; await sayLine(`voice/${l}/${k}.wav?${new URLSearchParams({ tone, voice: pickedVoice(info, l) })}`, info.lines[k][l], l); } }
+    try { for (const [key, tone] of [["open_ready", "steady"], ["last_one", "hype"]]) { const k = info.people[id].own.includes(key) ? `${id}.${key}` : key; await sayLine(address(info, l, k, tone), info.lines[k][l], l); } }
     finally { speakAs(who()); }
   },
   lang: () => lang, lift: () => lift, eats: () => $("food").value, setUp: setUpSet,
   listen: listenOnce, listening: () => micOn, stopListening: () => ears?.stop(),
-  speak: (sound, text, language) => { if (!cam?.on && !active()) { wake(); sayLine(withVoice(sound, language), text, language); } },
+  speak: (sound, text, language) => { if (!cam?.on && !active()) { wake(); return sayLine(withVoice(sound, language), text, language); } },
+  line: (sound, text, language) => active() ? Promise.resolve() : (wake(), sayLine(sound, text, language)), quiet: () => { silence(); ears?.stop(); }, order: listenForOrder,
+  alert: async () => outcome(await tell("symptoms")),
   serious: answer => { $("talk").scrollIntoView({ block: "nearest" }); wake(); replied(answer, true); } };
 tools.setUp(lent);
 document.body.classList.remove("loading");
 showPlan();
+/* Installing it as an app. iPhones have no button for this, so they get the steps. */
+navigator.serviceWorker?.register("sw.js").catch(() => { /* it works without */ });
+let offer = null;
+const installed = matchMedia("(display-mode: standalone)").matches || navigator.standalone, apple = /iphone|ipad/i.test(navigator.userAgent);
+addEventListener("beforeinstallprompt", e => { e.preventDefault(); offer = e; $("install").hidden = false; });
+$("install").hidden = installed || !apple;
+$("install").onclick = async () => { if (!offer) return void ($("installHow").textContent = "Tap Share, then Add to Home Screen."); offer.prompt(); if ((await offer.userChoice).outcome === "accepted") $("install").hidden = true; offer = null; };
 showHow();
 reset();
 suggest();

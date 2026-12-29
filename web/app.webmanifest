@@ -1,0 +1,2 @@
+{"name": "Agla Rep", "short_name": "Agla Rep", "description": "A gym coach that talks between reps", "start_url": "./", "scope": "./", "display": "standalone", "background_color": "#1c4e9d", "theme_color": "#1c4e9d", "categories": ["fitness", "health"],
+ "icons": [{"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"}, {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"}, {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}]}

@@ -65,6 +65,11 @@ class Voice:
         how, style, _ = TONES["strict" if key == "alarm" else "steady"]
         return await self._keep(language, FIXED[key][language], how, VOICES[language][voice or next(iter(VOICES[language]))][style])
 
+    async def plain(self, language: str, text: str, may_make=None) -> Path:
+        """A line written in this app, said slowly and clearly. Kept, because everyone hears the same one."""
+        how, style, _ = TONES["steady"]
+        return await self._keep(language, text, how | {"pace": .9}, next(iter(VOICES[language].values()))[style], may_make)
+
     async def reply(self, language: str, text: str, voice: str = "") -> bytes:
         """What the coach answers in a conversation. Not kept on disk: it is about one person."""
         how, style, _ = TONES["steady"]

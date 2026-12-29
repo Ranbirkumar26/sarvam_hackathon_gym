@@ -1,4 +1,5 @@
 /* The coach's voice in the page: fetches Sarvam's lines ahead of time, plays them in order, and adds strain. */
+import { address as ownAddress, stamp } from "./own.js";
 const sounds = new Map();
 let audio, queue = [], playing = null;
 
@@ -13,13 +14,13 @@ export function pickedVoice(info, lang) {
   try { picked = localStorage.getItem(`coach ${lang}`); } catch { /* storage is off: use the first voice */ }
   return info.voices[lang].includes(picked) ? picked : info.voices[lang][0];
 }
-const id = (info, lang, key, tone) => `${lang} ${pickedVoice(info, lang)} ${tone} ${key}`;
+const id = (info, lang, key, tone) => `${lang} ${pickedVoice(info, lang)} ${tone} ${key}${key.startsWith("own.") ? stamp() : ""}`;
+export const address = (info, lang, key, tone) => key.startsWith("own.") ? ownAddress(key, lang, tone, pickedVoice(info, lang)) : `voice/${lang}/${key}.wav?${new URLSearchParams({ tone, voice: pickedVoice(info, lang) })}`;
 
 async function fetchClip(info, lang, key, tone) {
   const name = id(info, lang, key, tone);
   if (sounds.has(name)) return;
-  const voice = pickedVoice(info, lang);
-  const r = await fetch(`voice/${lang}/${key}.wav?${new URLSearchParams({ tone, voice })}`);
+  const r = await fetch(address(info, lang, key, tone));
   if (!r.ok) throw new Error((await r.json()).error);
   sounds.set(name, await audio.decodeAudioData(await r.arrayBuffer()));
 }

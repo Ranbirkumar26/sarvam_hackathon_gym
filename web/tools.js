@@ -1,10 +1,13 @@
-/* The four tools above the camera: today's plan, a meal check, progress, and "Show me how". One is open at a time. */
+/* The tools above the camera: today's plan, a meal check, progress, and "Show me how". One is open at a time. */
 import { MISTAKES, shows } from "./poses.js";
 import { all, card, daysIn, monday, records, streak } from "./progress.js";
 import { LESSONS } from "./lessons.js";
 import { GREENS, MUSCLES, UNRANKED, WORKS, badgeArt, badges, bodyMap, fresh, rested, strong, trained } from "./badges.js";
 import { TIERS, clean, known, medal, next, ranks, risen } from "./ranks.js";
 import { face } from "./coaches.js";
+import * as kit from "./kit.js";
+import * as elders from "./parents.js";
+import * as own from "./own.js";
 
 const $ = id => document.getElementById(id);
 const make = (tag, text = "", more = {}) => Object.assign(document.createElement(tag), { textContent: text, ...more });
@@ -20,7 +23,8 @@ export function open(name) {
   if (name !== "form") theStage?.play(false);
   if (name === "progress") showProgress();
   if (name === "form") showForm(); else walk(false);
-  if (name === "coach") showCoaches();
+  if (name === "coach") { showCoaches(); fillOwn(); }
+  if (name === "kit") showKit(all().filter(s => s.weight).at(-1));
 }
 export const close = () => open("");
 
@@ -58,13 +62,27 @@ async function speakInto(input, status, button, then) {
   if (text) { $(input).value = text; then(); }
 }
 
+/* Gym machines, the plate calculator and the made-up coach. Set up below. */
+let showKit = () => {}, fillOwn = () => {};
+async function explain(body, json) {
+  await working($("machineForm"), "machineNote", json ? "Looking it up…" : "Looking at your photo…", async () => {
+    const got = await send(`api/machine?${new URLSearchParams({ coach: app.lang() })}`, body, json);
+    if (rule(got)) return;
+    $("machineNote").textContent = ""; kit.showMachine(got);
+    app.speak(got.sound, got.tip, got.language);
+  });
+}
+
+/* An order said out loud: skip this set. */
+export function skip() { if (!step()) return false; session.at++; if (step() && step().lift === app.lift()) ready(); showBar(); return true; }
+
 /* Today's plan. */
 let session = null, resting = null;
 async function planToday() {
   const text = $("wish").value.trim();
   if (!text) return $("wish").focus();
   await working($("wishForm"), "wishNote", "Working out your sets…", async () => {
-    const got = await send("api/session", { text, coach: app.lang(), sets: all().map(({ source: _, marks: __, ...s }) => s) });
+    const got = await send("api/session", { text, coach: app.lang(), sets: plain() });
     if (rule(got)) return;
     $("wishNote").textContent = got.why;
     session = got.steps.length ? { ...got, at: 0 } : null;
@@ -88,6 +106,7 @@ function showSession() {
   showBar();
 }
 
+const plain = () => all().map(({ source: _, marks: __, felt: ___, ...s }) => s);
 const clock = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 const step = () => session?.steps[session.at];
 const label = s => `${app.info.exercises[s.lift]}, set ${s.set} of ${s.of}: ${one(s.reps, "rep")}${s.weight ? ` at ${s.weight} kg` : ""}`;
@@ -108,7 +127,7 @@ function showBar(rest = 0) {
   words.append(make("strong", session.at ? "Next: " : "First: "), label(s), time);
   const other = s.lift !== app.lift();
   if (other) bar.append(make("button", `Switch to ${app.info.exercises[s.lift].toLowerCase()}`, { type: "button", onclick: () => { ready(); showBar(); } }));
-  bar.append(make("button", "Skip this set", { type: "button", onclick: () => { session.at++; if (step() && step().lift === app.lift()) ready(); showBar(); } }),
+  bar.append(make("button", "Skip this set", { type: "button", onclick: skip }),
     make("button", "Stop the workout", { type: "button", onclick: () => { session = null; showSession(); } }));
   if (rest) {
     const end = Date.now() + rest * 1000;
@@ -149,7 +168,7 @@ async function checkMeal(body, json) {
 }
 
 /* Phone photos are several megabytes. This makes them smaller, and drops the place they were taken. */
-async function photo(file) {
+async function photo(file, note = "mealNote", then = checkMeal) {
   if (!file) return;
   let small;
   try {
@@ -157,8 +176,8 @@ async function photo(file) {
     const c = make("canvas"); c.width = Math.round(picture.width * k); c.height = Math.round(picture.height * k);
     c.getContext("2d").drawImage(picture, 0, 0, c.width, c.height);
     small = await new Promise(done => c.toBlob(done, "image/jpeg", .85));
-  } catch { $("mealNote").textContent = "This browser can't open that photo. Try a JPG or PNG."; return; }
-  await checkMeal(small, false);
+  } catch { $(note).textContent = "This browser can't open that photo. Try a JPG or PNG."; return; }
+  await then(small, false);
 }
 
 /* 1.5 servings of "2 pieces" are "3 pieces". */
@@ -338,7 +357,7 @@ function walk(on) {
 
 /* Who the coach is. */
 function showCoaches() {
-  const l = ["hi-IN", "en-IN"].includes(app.lang()) ? app.lang() : "hi-IN";
+  const l = ["hi-IN", "en-IN"].includes(app.lang()) || app.coach() === "own" ? app.lang() : "hi-IN";
   $("coachNote").textContent = l === app.lang() ? "What to fix and every safety line stay the same, whoever you pick." : "These characters speak in Hindi and English. In your language, each of them uses the usual lines.";
   $("people").replaceChildren(...Object.entries(app.info.people).map(([id, p]) => {
     const li = make("li", "", { className: id === app.coach() ? "on" : "" }), words = make("div"), row = make("div", "", { className: "row" });
@@ -346,7 +365,7 @@ function showCoaches() {
     words.append(make("strong", p.name), make("p", p.about));
     const pick = make("button", id === app.coach() ? "Your coach" : "Choose", { type: "button", onclick: () => { app.pickCoach(id); showCoaches(); $("people").querySelector("[aria-pressed=true]").focus(); } });
     pick.setAttribute("aria-pressed", id === app.coach());
-    const hear = make("button", "Hear me", { type: "button", onclick: async () => { hear.disabled = true; try { await app.hear(id, l); } finally { hear.disabled = false; } } });
+    const hear = make("button", "Hear me", { type: "button", onclick: async () => { hear.disabled = true; try { await app.hear(id, id === "own" ? app.lang() : l); } finally { hear.disabled = false; } } });
     hear.setAttribute("aria-label", `Hear ${p.name}`);
     row.append(pick, hear); words.append(row); li.append(words);
     return li;
@@ -364,6 +383,18 @@ export function setUp(lent) {
   $("mealForm").onsubmit = e => { e.preventDefault(); eat(); };
   $("mealMic").onclick = () => speakInto("ate", "mealNote", $("mealMic"), eat);
   $("mealPhoto").onchange = e => { const f = e.target.files[0]; e.target.value = ""; photo(f); };
+  const machine = () => { const text = $("machine").value.trim(); if (text) explain({ text }, true); else $("machine").focus(); };
+  $("machineForm").onsubmit = e => { e.preventDefault(); machine(); };
+  $("machineMic").onclick = () => speakInto("machine", "machineNote", $("machineMic"), machine);
+  $("machinePhoto").onchange = e => { const f = e.target.files[0]; e.target.value = ""; photo(f, "machineNote", explain); };
+  for (const b of $("machineIdeas").children) b.onclick = () => { $("machine").value = b.textContent; machine(); };
+  showKit = kit.setUpPlates(kg => { $("weight").value = kg; $("weight").dispatchEvent(new Event("change")); close(); $("setup").scrollIntoView({ block: "nearest" }); });
+  elders.setUp(app); fillOwn = own.setUp(showCoaches);
+  $("hearWeek").onclick = async () => {
+    const b = $("hearWeek"); b.disabled = true;
+    try { const got = await send("api/hear-week", { coach: app.lang(), sets: plain() }); $("weekText").textContent = got.text; $("weekText").lang = got.language.slice(0, 2); await app.speak(got.sound, got.text, got.language); }
+    catch (e) { $("weekText").textContent = e.message; } finally { b.disabled = false; }
+  };
   $("daysGoal").onchange = () => { app.keep.set("days goal", $("daysGoal").value); showProgress(); };
   const size = () => { const kg = +$("myKg").value; app.keep.set("my kg", kg >= 30 && kg <= 250 ? kg : ""); app.keep.set("my group", $("myWith").value); showProgress(); mine(); };
   $("myKg").onchange = $("myWith").onchange = size;

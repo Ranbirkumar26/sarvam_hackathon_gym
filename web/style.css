@@ -284,8 +284,8 @@ body.big .hud { display: block; position: absolute; inset: 0; z-index: 1; pointe
 /* On a phone the tools sit under the thumb, and the camera comes first. */
 @media (max-width: 40rem) {
   body:has(.tools) footer { padding-bottom: calc(5rem + env(safe-area-inset-bottom)); } .lang { gap: .6rem; } .lang #lang { width: 7.5rem; }
-  .tools { position: fixed; z-index: 7; left: 0; right: 0; bottom: 0; background: #fff; border-top: 1px solid var(--line); display: grid; grid-template-columns: repeat(5, 1fr); gap: 0; padding-bottom: env(safe-area-inset-bottom); }
-  .tools button { justify-content: center; text-align: center; font-size: 1.0625rem; line-height: 1; height: 3.75rem; padding: .3rem .25rem 0; border-bottom: 0; border-top: 5px solid transparent; white-space: normal; }
+  .tools { position: fixed; z-index: 7; left: 0; right: 0; bottom: 0; background: #fff; border-top: 1px solid var(--line); display: flex; overflow-x: auto; scrollbar-width: none; gap: 0; padding-bottom: env(safe-area-inset-bottom); }
+  .tools button { flex: 1 0 4.4rem; justify-content: center; text-align: center; font-size: 1.0625rem; line-height: 1; height: 3.75rem; padding: .3rem .25rem 0; border-bottom: 0; border-top: 5px solid transparent; white-space: normal; }
   .tools button:hover { border-color: transparent; } .tools button[aria-expanded=true] { border-top-color: var(--yellow); }
   .name { font-size: 1.75rem; padding: .7rem 0 .45rem; }
   .pages { order: 3; flex-basis: 100%; } .pages a { border-top: 0; }
@@ -312,3 +312,21 @@ body.big .hud { display: block; position: absolute; inset: 0; z-index: 1; pointe
 .mineRanks { list-style: none; padding: 0; margin-top: 1rem; display: grid; grid-template-columns: repeat(4, minmax(0, 7rem)); gap: .5rem; } .mineRanks:empty { display: none; } .mineRanks li { text-align: center; } .mineRanks svg { display: block; width: 3.5rem; margin: 0 auto .2rem; } .mineRanks strong { display: block; font-weight: 600; } .mineRanks small { display: block; color: #c3ced5; line-height: 1.2; }
 @media (max-width: 40rem) { .mine { grid-template-columns: minmax(0, 1fr); } #mineMap { max-width: 19rem; width: 100%; margin: 0 auto; } }
 @media (max-width: 34rem) { .ladder { grid-template-columns: repeat(3, 1fr); } #bodyMap { max-width: 19rem; } }
+
+/* Gym tools. */
+#tool-kit .halves { margin-top: 1.5rem; padding-top: .25rem; border-top: 1px solid var(--line); } #plateSteps { margin: 0 0 .75rem; } #plateSteps button { min-width: 4rem; }
+.machine { display: grid; grid-template-columns: minmax(0, 15rem) minmax(0, 1fr); gap: 1.25rem 2.5rem; margin-top: 1rem; align-items: center; } .mapBox { background: var(--ink); border-radius: 4px; padding: 1rem .75rem .6rem; } .mapBox svg { display: block; width: 100%; }
+.machine h2 { margin-top: 0; font-size: 2.25rem; } .machine h2 small { font: 400 1rem Hind, sans-serif; color: var(--soft); } .machine :is(ol, ul) { padding-left: 1.25rem; margin: .25rem 0; } .machine li { margin: .2rem 0; } .machine .tip { max-width: 44rem; }
+.rod { position: relative; display: flex; align-items: center; gap: 3px; height: 8rem; max-width: 30rem; padding-left: 3.5rem; margin-bottom: .75rem; } .rod::before { content: ""; position: absolute; left: 0; right: 0; height: .9rem; background: #c3ced5; border-bottom: .25rem solid #8d9aa3; } .rod::after { content: ""; position: absolute; left: 2.25rem; width: 1rem; height: 2.4rem; background: #8d9aa3; border-radius: 3px; }
+.rod i { position: relative; flex: 0 1 3rem; min-width: 0; border-radius: 5px; border: 1px solid #0003; display: grid; place-items: center; font: 700 1.25rem/1 Khand, sans-serif; } #plateBox .speak { margin-top: .6rem; }
+.own { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.5rem; margin: .75rem 0; } .own .wide { flex: 1 1 100%; max-width: 46rem; } .own input:not([type=checkbox]) { border: 1px solid var(--line); border-radius: 4px; padding: .5rem .7rem; margin-left: .35rem; } .own .wide input:not([type=checkbox]) { display: block; width: 100%; margin: .25rem 0 0; } .own input[type=checkbox] { width: 1.15rem; height: 1.15rem; vertical-align: -.2rem; accent-color: var(--blue); } .own fieldset { border: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .25rem 1rem; } .own legend { float: left; margin-right: .75rem; }
+.stage .controls [aria-pressed=true] { background: var(--yellow) !important; color: var(--ink); } footer .link { color: #fff; }
+
+/* For parents: big, calm, one thing at a time. */
+body.covered { overflow: hidden; } .elder { position: fixed; inset: 0; z-index: 9; background: #fff; color: var(--ink); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); align-items: center; gap: 1rem clamp(1rem, 4vw, 4rem); padding: clamp(1rem, 4vw, 3.5rem); overflow-y: auto; }
+.elder svg { width: 100%; max-height: 80vh; } .elder small { font-size: 1.25rem; color: var(--soft); } .elder h2 { font: 700 clamp(2.25rem, 5vw, 4.5rem)/1.2 Khand, "Hind", system-ui, sans-serif; } .elder h2:lang(en) { line-height: 1.02; } .elder p { font-size: clamp(1.35rem, 2.4vw, 2rem); line-height: 1.5; margin: .5rem 0 1.25rem; }
+.elder :is(#elderButtons, #elderHelp) { display: flex; flex-wrap: wrap; gap: .75rem; } .elder :is(#elderButtons, #elderHelp) > :is(button, a), #elderShare { flex: 1 1 14rem; min-height: 4.5rem; display: grid; place-items: center; border: 2px solid var(--ink); border-radius: 6px; background: #fff; color: var(--ink); font-size: 1.5rem; font-weight: 600; text-decoration: none; text-align: center; padding: .5rem 1rem; cursor: pointer; }
+.elder #elderButtons > #elderDone { background: var(--green); border-color: var(--green); color: #fff; flex-basis: 100%; font-size: 2rem; } .elder #elderButtons > #elderUnwell { border-color: var(--red); color: var(--red); } #elderHelp > a { background: var(--red) !important; border-color: var(--red) !important; color: #fff !important; } #elderShare { background: var(--green); border-color: var(--green); color: #fff; } #elderHelp p { flex: 1 0 100%; font-size: 1.125rem; }
+#elderClose { position: absolute; right: 1rem; top: .75rem; width: 3rem; height: 3rem; border: 0; background: none; font-size: 2.25rem; line-height: 1; cursor: pointer; }
+@media (max-width: 60rem) and (orientation: portrait) { .elder { grid-template-columns: minmax(0, 1fr); align-content: start; } .elder svg { max-height: 30vh; } }
+@media (max-width: 40rem) { .machine { grid-template-columns: minmax(0, 1fr); } .mapBox { max-width: 15rem; } }

@@ -7,6 +7,7 @@ import ipaddress
 import json
 import math
 import os
+import re
 import secrets
 import time
 from collections import defaultdict
@@ -17,7 +18,7 @@ from fastapi import FastAPI, Query, Request, Response, WebSocket, WebSocketDisco
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import awake, meal, notes, safety, session, talk, week
+from . import awake, commands, machine, meal, notes, own, parents, safety, session, talk, week
 from .alert import REASONS, Alerts
 from .checkin import LONGEST, CheckIn
 from .cues import EXERCISES, LANGUAGES, LEVELS, SPOKEN, Cues, clips_for
@@ -258,7 +259,7 @@ async def hear(request: Request):
     except VoiceError as e:
         return refuse(502, str(e))
     return {"text": text, "level": safety.level(text), "fine": safety.fine(text), "help": safety.wants_help(text),
-            "effort": safety.effort_said(text), "language": safety.speech_language(text)}
+            "effort": safety.effort_said(text), "language": safety.speech_language(text), "command": commands.command(text)}
 
 
 @app.post("/api/talk")
@@ -431,6 +432,116 @@ async def plan_session(request: Request):
         return session.build(wish, week.tidy(body.get("sets") or [], time.time())) | {"key": "", "level": "none"}
     except ValueError:
         return refuse(422, "That isn't a training log.")
+    except VoiceError as e:
+        return refuse(502, str(e))
+
+
+@app.post("/api/machine")
+async def explain_machine(request: Request, coach: str = Query("en-IN", max_length=10)):
+    """A gym machine from its name, a description or a photo: what it trains, how to use it and what goes wrong."""
+    data = await read_body(request, meal.MAX_PHOTO)
+    photo, text = meal.photo_type(data or b""), ""
+    if data and not photo:
+        try:
+            body = json.loads(data)
+            text = " ".join(str(body["text"]).split())[:machine.MOST] if isinstance(body["text"], str) else ""
+        except (ValueError, KeyError, TypeError, RecursionError):
+            pass
+    coach = coach if coach in LANGUAGES else "en-IN"
+    if text and (answer := talk.first(text, coach if coach == "hi-IN" else "en-IN")):
+        return answer | {"sound": f"safety/{answer['language']}/{answer['key']}.wav"}
+    if problem := await paid(request, bool(photo or text), "Name a machine, or send a photo (JPG or PNG)."):
+        return problem
+    try:
+        found = await (machine.from_photo(voice, data) if photo else machine.from_words(voice, text))
+        if not found:
+            return refuse(422, "I couldn't see a gym machine in that photo. Step back so the whole machine fits." if photo
+                          else "I don't know that machine. Try its name, or say what it looks like and what you push or pull.")
+        out = await machine.in_language(voice, found, coach)
+    except VoiceError as e:
+        return refuse(502, str(e))
+    return out | {"key": "", "level": "none", "sound": await waiting_line(out["language"], out["tip"])}
+
+
+@app.post("/api/hear-week")
+async def say_week(request: Request):
+    """The visitor's week, in the coach's voice. Rules choose the words and every number is counted, so nothing can be made up."""
+    body = await read_json(request, 60000) or {}
+    coach = body.get("coach") if body.get("coach") in LANGUAGES else "en-IN"
+    try:
+        facts = week.report(week.tidy(body.get("sets"), time.time()), time.time())
+    except ValueError:
+        return refuse(422, "That isn't a training log.")
+    if problem := await paid(request, True, ""):
+        return problem
+    text, language = week.told(facts, coach == "hi-IN"), coach if coach == "hi-IN" else "en-IN"
+    if coach not in ("en-IN", "hi-IN") and (theirs := await notes.translate(voice, text, "en-IN", coach)):
+        if sorted(re.findall(r"\d+", theirs)) == sorted(re.findall(r"\d+", text)):       # every number has to survive the translation
+            text, language = theirs, coach
+    return {"text": text, "language": language, "sound": await waiting_line(language, text)}
+
+
+@app.post("/api/parents")
+async def parents_session(request: Request):
+    """A gentle routine at home, in the parent's language, with a message from the family if there is one."""
+    body = await read_json(request) or {}
+    language, note = body.get("language"), body.get("note") or ""
+    careful = body.get("careful") or []
+    good = language in LANGUAGES and isinstance(note, str) and isinstance(careful, list) and all(c in parents.CAREFUL for c in careful)
+    if problem := await paid(request, good, "That isn't something I can plan for."):
+        return problem
+    note = " ".join(note.split())[:parents.MOST]
+    if note and not parents.fit_to_send(note):
+        return refuse(422, "That message mentions something for a doctor, so I won't read it out. Please call them instead.")
+    out = await parents.session(voice, store, language, careful)
+    if note:
+        source = notes.written_in(note) or safety.speech_language(note)
+        theirs = note if source == language else await notes.translate(voice, note, source, language)
+        if theirs:
+            out["note"] = {"text": theirs, "sound": await waiting_line(language, theirs)}
+    return out
+
+
+@app.get("/parents/{language}/{key}.wav")
+async def parents_line(request: Request, language: str, key: str):
+    if language not in LANGUAGES or key not in parents.MOVES and key not in parents.SAY:
+        return refuse(404, "No such line.")
+    if not voice.key:
+        return refuse(503, "No Sarvam key yet. Add SARVAM_API_KEY to .env.")
+    try:
+        name, how = await parents.words(voice, store, language, key)
+        # A line that couldn't be translated is English, so an English voice says it.
+        real = language if language == "en-IN" or how != parents.text(key, False)[1] else "en-IN"
+        text = f"{name}. {how}" if name else how
+        return FileResponse(await voice.plain(real, text, lambda: new_lines.take(visitor(request))), media_type="audio/wav")
+    except VoiceError as e:
+        return refuse(502, str(e))
+
+
+@app.post("/api/own-coach")
+async def make_coach(request: Request):
+    """Writes the lines of a coach the visitor describes. Nothing is kept here: the page keeps them, signed."""
+    body = await read_json(request) or {}
+    who = own.wish(body)
+    if problem := await paid(request, who is not None, "Give your coach a name, and describe them in at least three words."):
+        return problem
+    if safety.level(who[1]) not in ("none", "sore"):
+        return refuse(422, "Describe how they talk and behave, without injuries or illness.")
+    try:
+        return {"language": who[2], "name": who[0], "about": who[1], "lines": await own.write(voice, *who)}
+    except VoiceError as e:
+        return refuse(502, str(e))
+
+
+@app.get("/own/{language}.wav")
+async def own_line(request: Request, language: str, text: str = Query(max_length=200), sign: str = Query(max_length=64), tone: str = "steady",
+                   name: str = Query("", alias="voice"), speed: str = "normal"):
+    if not voice.key:
+        return refuse(503, "No Sarvam key yet. Add SARVAM_API_KEY to .env.")
+    if language not in VOICES or tone not in TONES or speed not in own.SPEEDS or (name and name not in VOICES[language]) or not own.signed(voice, language, text, sign):
+        return refuse(404, "No such line.")
+    try:
+        return FileResponse(await own.speak(voice, language, text, tone, name, speed, lambda: new_lines.take(visitor(request))), media_type="audio/wav")
     except VoiceError as e:
         return refuse(502, str(e))
 
