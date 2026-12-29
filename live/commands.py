@@ -1,10 +1,11 @@
-"""Short orders to the coach, said while the hands are busy: start, stop, skip, repeat, how many, done.
+"""Short orders to the coach, said while the hands are busy: start, stop, skip, repeat, how many, done, record me.
 
 An order has to be the whole sentence. "Stop" ends the set, "don't stop now" doesn't, and neither does the coach's own voice.
 """
 from __future__ import annotations
 
 import re
+import unicodedata
 
 _WORDS = {
     "start": ("start|begin|go|let'?s go|ready|i'?m ready|next set|start (?:the )?(?:next )?set|shuru|shuru karo|start karo|chalu karo|chalo shuru karte hain",
@@ -25,14 +26,28 @@ _WORDS = {
     "done": ("done|i'?m done|all done|it'?s done|finished|i finished|completed|ho gaya|ho gya|ho gayi|kar liya|kar li",
              "हो गया|हो गयी|हो गई|कर लिया|कर ली|पूरा हुआ|पूरा हो गया|डन|झालं|झाले|केलं", "হয়ে গেছে|হয়েছে|করেছি|শেষ|ডান", "થઈ ગયું|થઇ ગયું|કરી લીધું|પૂરું|ડન", "ਹੋ ਗਿਆ|ਕਰ ਲਿਆ|ਹੋ ਗਈ|ਡਨ", "ହୋଇଗଲା|ସରିଗଲା|କରିଦେଲି|ଡନ୍",
              "முடிஞ்சது|முடிந்தது|முடிச்சிட்டேன்|ஆச்சு|டன்", "అయిపోయింది|అయ్యింది|చేశాను|డన్", "ಆಯ್ತು|ಮುಗಿಯಿತು|ಮುಗೀತು|ಮಾಡಿದೆ|ಡನ್", "കഴിഞ്ഞു|ചെയ്തു|തീർന്നു|ഡൺ"),
+    "record": ("record|record me|record this|record it|start recording|start record|(?:please )?film me|record my (?:set|knee|form)|mujhe record karo|record karo|meri video banao|video banao|recording shuru karo|recording chalu karo|record karna",
+               "रिकॉर्ड|रिकॉर्ड करो|मुझे रिकॉर्ड करो|मेरा रिकॉर्ड करो|रिकॉर्ड मी|रिकॉर्डिंग शुरू करो|रिकॉर्डिंग चालू करो|मेरा वीडियो बनाओ|वीडियो बनाओ|मेरी वीडियो बनाओ|रेकॉर्ड करा|मला रेकॉर्ड करा|रेकॉर्डिंग सुरू करा|माझा व्हिडिओ काढा", "রেকর্ড করো|আমাকে রেকর্ড করো|রেকর্ডিং শুরু করো|রেকর্ড মি|আমার ভিডিও করো", "રેકોર્ડ કરો|મને રેકોર્ડ કરો|રેકોર્ડિંગ શરૂ કરો|મારો વીડિયો બનાવો|રેકોર્ડ મી",
+               "ਰਿਕਾਰਡ ਕਰੋ|ਮੈਨੂੰ ਰਿਕਾਰਡ ਕਰੋ|ਰਿਕਾਰਡਿੰਗ ਸ਼ੁਰੂ ਕਰੋ|ਮੇਰੀ ਵੀਡੀਓ ਬਣਾਓ|ਰਿਕਾਰਡ ਮੀ", "ରେକର୍ଡ କର|ମୋତେ ରେକର୍ଡ କର|ରେକର୍ଡିଂ ଆରମ୍ଭ କର|ମୋ ଭିଡିଓ କର|ରେକର୍ଡ ମି", "ரெக்கார்ட் பண்ணு|ரெக்கார்ட் பண்ணுங்க|என்னை ரெக்கார்ட் பண்ணு|என்னை ரெக்கார்ட் பண்ணுங்க|ரெக்கார்ட் மீ|என்னை பதிவு செய்|என்னை பதிவு செய்யுங்கள்|வீடியோ எடு|வீடியோ எடுங்க",
+               "రికార్డ్ చేయి|రికార్డ్ చేయండి|నన్ను రికార్డ్ చేయి|నన్ను రికార్డ్ చేయండి|రికార్డ్ మీ|రికార్డింగ్ మొదలుపెట్టు|నా వీడియో తీయి", "ರೆಕಾರ್ಡ್ ಮಾಡು|ರೆಕಾರ್ಡ್ ಮಾಡಿ|ನನ್ನನ್ನು ರೆಕಾರ್ಡ್ ಮಾಡು|ನನ್ನನ್ನು ರೆಕಾರ್ಡ್ ಮಾಡಿ|ರೆಕಾರ್ಡ್ ಮಿ|ರೆಕಾರ್ಡಿಂಗ್ ಶುರು ಮಾಡಿ|ನನ್ನ ವಿಡಿಯೋ ಮಾಡಿ", "റെക്കോർഡ് ചെയ്യൂ|എന്നെ റെക്കോർഡ് ചെയ്യൂ|റെക്കോർഡ് മീ|റെക്കോർഡിംഗ് തുടങ്ങൂ|എന്റെ വീഡിയോ എടുക്കൂ"),
+    "cut": ("stop recording|stop the recording|end (?:the )?recording|stop filming|save the clip|recording band karo|recording bandh karo|recording roko|record(?:ing)? stop",
+            "रिकॉर्डिंग बंद करो|रिकॉर्डिंग रोको|स्टॉप रिकॉर्डिंग|वीडियो बंद करो|रेकॉर्डिंग बंद करा|रेकॉर्डिंग थांबवा", "রেকর্ডিং বন্ধ করো|রেকর্ডিং থামাও|স্টপ রেকর্ডিং", "રેકોર્ડિંગ બંધ કરો|સ્ટોપ રેકોર્ડિંગ", "ਰਿਕਾਰਡਿੰਗ ਬੰਦ ਕਰੋ|ਸਟਾਪ ਰਿਕਾਰਡਿੰਗ", "ରେକର୍ଡିଂ ବନ୍ଦ କର|ଷ୍ଟପ୍ ରେକର୍ଡିଂ",
+            "ரெக்கார்டிங் நிறுத்து|ரெக்கார்டிங்கை நிறுத்து|ரெக்கார்டிங் நிறுத்துங்க|ரெக்கார்டிங்கை நிறுத்துங்க|ஸ்டாப் ரெக்கார்டிங்", "రికార్డింగ్ ఆపు|రికార్డింగ్ ఆపండి|స్టాప్ రికార్డింగ్", "ರೆಕಾರ್ಡಿಂಗ್ ನಿಲ್ಲಿಸು|ರೆಕಾರ್ಡಿಂಗ್ ನಿಲ್ಲಿಸಿ|ಸ್ಟಾಪ್ ರೆಕಾರ್ಡಿಂಗ್", "റെക്കോർഡിംഗ് നിർത്തൂ|സ്റ്റോപ്പ് റെക്കോർഡിംഗ്"),
 }
 _CALL = r"(?:ok(?:ay)?|hey|coach|please|bhai|bhaiya|yes|haan|chalo|now|अरे|कोच|भाई|भैया|ओके|हाँ|हां|चलो|अब|जी|कृपया)"
-_ORDERS = {name: re.compile(rf"(?:{_CALL} )*(?:{'|'.join(words)})(?: {_CALL}| ji)*", re.I) for name, words in _WORDS.items()}
+
+
+def _plain(text: str) -> str:
+    """One spelling for sounds that are written two ways in Devanagari, and no full stops."""
+    return re.sub("[\u093c\u0964\u0965]", "", unicodedata.normalize("NFD", text)).replace("\u0949", "\u093e")
+
+
+_ORDERS = {name: re.compile(_plain(rf"(?:{_CALL} )*(?:{'|'.join(words)})(?: {_CALL}| ji)*"), re.I) for name, words in _WORDS.items()}
 
 
 def command(text: str) -> str:
     """The order, or "" when the sentence is anything else."""
-    said = re.sub(r"\s+", " ", re.sub(r"[^\w\s'\u0900-\u0dff\u200c\u200d]", " ", text.replace("’", "'"))).strip()
+    said = re.sub(r"\s+", " ", re.sub(r"[^\w\s'\u0900-\u0dff\u200c\u200d]", " ", _plain(text.replace("’", "'")))).strip()
     if not said or len(said.split()) > 6:
         return ""
     half = said.split()

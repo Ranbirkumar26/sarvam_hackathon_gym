@@ -145,6 +145,15 @@
       <p>Only reps the camera counted as clean score, so half reps don't help. The tables are our own estimate. Don't test a one-rep max alone: a clean set of five to eight ranks just as well.</p></details>
     <small class="fine">Your body weight stays in this browser.</small>
   </div></div>
+  <section id="clipsBox" class="clips"><h2>Clips for your doctor or trainer</h2>
+    <p>While the camera is on, I keep a short clip of reps I call wrong, and of the last rep before you tell me something hurts. Press “Record me”, or say it with hands-free on, to keep anything else.</p>
+    <p><label class="tick"><input type="checkbox" id="clipsKeep" checked> Keep clips of wrong reps</label></p>
+    <p id="clipsEmpty">No clips yet.</p>
+    <div class="views" id="clipsAll" hidden><button type="button" class="main" id="clipsShare">Share my clips</button><button type="button" id="clipsDelete">Delete them all</button></div>
+    <p id="clipsNote" role="status"></p>
+    <ul id="clips"></ul>
+    <small class="fine">Clips stay in this browser on this device, up to 30, and the oldest go first. Nobody gets them unless you share them. They show how you moved, not why it hurts. If you can't put weight on a joint, or it's swollen, see a doctor now.</small>
+  </section>
   <h2>Badges</h2>
   <ul class="badges" id="badges"></ul>
 </section>
@@ -170,11 +179,13 @@
         </div>
       </div>
       <button class="go" id="go" hidden></button>
+      <p class="place" id="place" aria-hidden="true" hidden></p><p class="taping" id="taping" hidden></p>
       <div class="hud" id="hud" aria-hidden="true"><p id="hudNext"></p><p id="hudSay"></p><p id="hudNumbers"><b id="hudCount"></b> <span id="hudOf"></span></p><p id="hudRest" hidden></p></div>
     </div>
     <div class="controls" id="controls" hidden>
       <button id="setBtn" hidden>End the set</button>
       <button id="hands" aria-pressed="false" hidden>Hands-free</button>
+      <button id="rec" aria-pressed="false" hidden>Record me</button>
       <button id="flip" hidden>Switch camera</button>
       <button id="sos" class="sos" hidden>Get help</button>
       <button id="big">Big screen</button>

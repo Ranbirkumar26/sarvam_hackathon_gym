@@ -110,6 +110,7 @@ export function beep(high = false) {
   o.connect(g).connect(audio.destination); o.start(); o.stop(audio.currentTime + .2);
 }
 
+export const speaking = () => !!playing;
 export function silence() {
   queue = [];
   if (playing) { playing.onended = null; try { playing.stop?.(); } catch { /* already over */ } playing = null; }

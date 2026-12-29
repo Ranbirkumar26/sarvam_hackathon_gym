@@ -75,6 +75,14 @@ select { background: var(--sheet); border: 1px solid var(--line); border-radius:
 .pick:focus-within { outline: 3px solid var(--yellow); }
 .drop small { color: #c3ced5; font-size: 1rem; max-width: 20rem; }
 .mirror { transform: scaleX(-1); }
+.place, .taping { position: absolute; z-index: 2; top: .75rem; margin: 0; padding: .3rem .8rem; border-radius: 4px; font-weight: 600; pointer-events: none; }
+.place { left: .75rem; max-width: 70%; font-size: 1.25rem; background: var(--yellow); color: var(--ink); } .place.good { background: var(--green); color: #fff; }
+.taping { right: .75rem; top: auto; bottom: .75rem; background: var(--red); color: #fff; font-variant-numeric: tabular-nums; }
+body.big .place { font-size: clamp(1.5rem, 4vw, 3rem); top: 4.5rem; }
+.controls #rec[aria-pressed="true"], body.big .controls #rec[aria-pressed="true"] { background: var(--red); border-color: var(--red); color: #fff; }
+.clips { margin-bottom: 1.5rem; } .clips > ul { list-style: none; margin: 1rem 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); gap: 1.25rem; }
+.clips li { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); gap: .9rem; align-items: start; } .clips video { width: 100%; aspect-ratio: 3 / 4; object-fit: contain; background: var(--ink); border-radius: 4px; }
+.clips li strong, .clips li small { display: block; } .clips li p { margin: .3rem 0; } .clips li input { width: 100%; margin: .4rem 0; } .clips li .views { margin: 0; } .clips a.plain { text-decoration: none; }
 .controls { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: .75rem; }
 .controls button, .plain { background: var(--sheet); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; padding: .4rem .9rem; cursor: pointer; }
 .controls button:hover, .plain:hover { background: #fff; border-color: var(--ink); }

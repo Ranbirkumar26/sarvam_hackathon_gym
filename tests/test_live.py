@@ -17,7 +17,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from starlette.websockets import WebSocketDisconnect  # noqa: E402
 
 from live import server  # noqa: E402
-from live.cues import EXERCISES, FAULTS, LANGUAGES, LEVELS, LINES, WHY, Cues, clips_for  # noqa: E402
+from live.cues import EXERCISES, FAULTS, LANGUAGES, LEVELS, LINES, PLACE, WHY, Cues, clips_for  # noqa: E402
 from live.engine import LiveCoach, Rep  # noqa: E402
 from live.memory import MOST, Past, plan  # noqa: E402
 from live.press import PressCoach  # noqa: E402
@@ -528,7 +528,7 @@ def test_each_language_uses_its_own_script_and_placeholders():
 
 
 def test_every_line_has_a_tone_and_every_language_a_native_voice():
-    used = {pair for exercise in EXERCISES for level in LEVELS for pair in clips_for(exercise, level)}
+    used = {pair for exercise in EXERCISES for level in LEVELS for pair in clips_for(exercise, level)} | set(PLACE)
     assert {tone for _, tone in used} == set(TONES)
     assert {key for key, _ in used} == set(LINES) - {"clean"}, "no line is written and never said"
     for how, style, hard in TONES.values():

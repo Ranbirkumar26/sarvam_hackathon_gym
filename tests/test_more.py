@@ -164,7 +164,9 @@ def test_a_coach_needs_a_description(sarvam, page, bad):
 
 @pytest.mark.parametrize("text, order", [("Stop.", "stop"), ("रुको!", "stop"), ("ok coach, start", "start"), ("शुरू करो", "start"), ("Next", "skip"), ("फिर से बोलो", "repeat"), ("how many reps left?", "count"), ("कितने हुए", "count"),
                                          ("हो गया", "done"), ("ho gaya ji", "done"), ("முடிஞ்சது", "done"), ("stop stop", "stop"), ("I'm done", "done"), ("I’m done", "done"),
-                                         ("don't stop now", ""), ("रुकना मत! लोग क्या कहेंगे!", ""), ("one more", ""), ("", ""), ("stop " * 30, ""), ("what should I eat", "")])
+                                         ("don't stop now", ""), ("रुकना मत! लोग क्या कहेंगे!", ""), ("one more", ""), ("", ""), ("stop " * 30, ""), ("what should I eat", ""),
+                                         ("Record me", "record"), ("मुझे रिकॉर्ड करो", "record"), ("என்னை ரெக்கார்ட் பண்ணுங்க", "record"), ("নমস্কার", ""), ("నన్ను రికార్డ్ చేయండి", "record"), ("stop recording", "cut"), ("रिकॉर्डिंग बंद करो।", "cut"), ("ok record", "record"), ("शुरू करो।", "start"), ("रिकार्ड करो।", "record"),
+                                         ("my best record", ""), ("what is the world record", "")])
 def test_orders(text, order):
     assert command(text) == order
 

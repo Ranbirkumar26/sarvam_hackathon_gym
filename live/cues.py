@@ -35,6 +35,9 @@ _HEAVY = ("knees", "hips", "lean", "uneven", "arch")
 TIRING = 1.15  # a clean rep this much slower than the first ones is worth mentioning
 _TARGET = {"low": ("target_low", "steady"), "medium": ("target_mid", "steady"), "high": ("target_high", "proud")}
 Clip = tuple[str, str]  # a line, and the tone it is said in
+# Where to stand, and clips being kept. The page decides when, because only it sees the picture.
+PLACE = [(f"place_{key}", "praise" if key == "good" else "steady") for key in
+         ("closer", "back", "more", "middle", "up", "down", "none", "dark", "good")] + [("rec_on", "steady"), ("rec_off", "steady")]
 
 
 def _pick(table: dict, exercise: str, key: str) -> str | None:

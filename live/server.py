@@ -21,7 +21,7 @@ from fastapi.staticfiles import StaticFiles
 from . import awake, commands, machine, meal, notes, own, parents, safety, session, talk, week
 from .alert import REASONS, Alerts
 from .checkin import LONGEST, CheckIn
-from .cues import EXERCISES, LANGUAGES, LEVELS, SPOKEN, Cues, clips_for
+from .cues import EXERCISES, LANGUAGES, LEVELS, PLACE, SPOKEN, Cues, clips_for
 from .curl import CurlCoach
 from .engine import LiveCoach, Point
 from .health import PRODUCTS, breaker, log, times
@@ -701,7 +701,7 @@ def status() -> dict:
 def info() -> dict:
     return {"languages": LANGUAGES, "lines": SPOKEN, "people": {k: {**who, "own": own_lines(k)} for k, who in PEOPLE.items()}, "voice": bool(voice.key), "sample": SAMPLE.exists(),
             "exercises": EXERCISES, "levels": LEVELS, "voices": {lang: list(names) for lang, names in VOICES.items()},
-            "clips": {key: {level: clips_for(key, level) for level in LEVELS} for key in EXERCISES},
+            "clips": {key: {level: clips_for(key, level) for level in LEVELS} for key in EXERCISES}, "place": PLACE,
             "tones": {key: how for key, (how, _, _) in TONES.items()}, "strain": {key: s for key, (_, _, s) in TONES.items()},
             "flat": voice.flat, "alerts": alerts.ways, "safety": safety.FIXED,
             "report": training.on, "checkin": LONGEST if checkin.on else 0, "how": dubbed()}

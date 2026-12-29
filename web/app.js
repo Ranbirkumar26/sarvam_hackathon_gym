@@ -1,5 +1,5 @@
 import { loadBar, showLift } from "./lifter.js";
-import { address, pickedVoice, preload, say, sayLine, silence, speakAs, wake } from "./sound.js";
+import { address, pickedVoice, preload, say, sayLine, silence, speakAs, speaking, wake } from "./sound.js";
 import { Ears, understand } from "./ears.js";
 import { active, check, line, okay, outcome, prepare, ring, setUp, tell } from "./alarm.js";
 import { before, forget, remember, sets } from "./history.js";
@@ -9,6 +9,8 @@ import { face } from "./coaches.js";
 import * as tour from "./tour.js";
 import * as big from "./big.js";
 import { dress, load as loadOwn } from "./own.js";
+import { Guide, Steady, brightness, judge, lost } from "./place.js";
+import { Clips } from "./clips.js";
 
 const $ = id => document.getElementById(id);
 const video = $("video"), overlay = $("overlay"), pen = overlay.getContext("2d");
@@ -92,36 +94,83 @@ function showEffort(cue) {
 }
 
 /* Body tracking runs here, in the browser. */
-/* The camera uses the light model: it takes a third less time for each frame, and found the same reps in the test videos.
-   A video file can wait, so it gets the full one. */
-async function loadPose(live = false) {
-  if (pose) return tune(live);
+/* The full model places joints much better than the light one. The camera starts on it too, and only a device that can't keep up gets the light one. */
+async function loadPose(easy = false) {
+  if (pose) return tune(easy);
   const p = new Pose({ locateFile: f => `vendor/pose/${f}` });
-  p.setOptions({ modelComplexity: live ? 0 : 1, smoothLandmarks: true, minDetectionConfidence: .5, minTrackingConfidence: .5 });
+  p.setOptions({ modelComplexity: easy ? 0 : 1, smoothLandmarks: true, minDetectionConfidence: .5, minTrackingConfidence: .5 });
   p.onResults(r => { latest = r.poseLandmarks || null; });
   await p.initialize();
-  pose = p; light = live;
+  pose = p; light = easy;
 }
 let light = false;
-async function tune(live) {
-  if (live === light) return;
-  pose.setOptions({ modelComplexity: live ? 0 : 1 });
+async function tune(easy) {
+  if (easy === light) return;
+  pose.setOptions({ modelComplexity: easy ? 0 : 1 });
   await pose.initialize();
-  light = live;
+  light = easy;
+}
+const SLOW = 55, WEEK = 7 * 86400000;       // milliseconds for a frame. Slower than this loses the turn of a quick rep
+const wasSlow = () => Date.now() - (+store.get("slow device") || 0) < WEEK;
+async function goEasy() { store.set("slow device", Date.now()); await tune(true); }
+async function tryOut() {
+  const took = [];
+  for (let i = 0; i < 7; i++) { const began = performance.now(); await pose.send({ image: video }); if (i > 1) took.push(performance.now() - began); }
+  if (!light && took.sort((a, b) => a - b)[2] > SLOW) { await goEasy(); await pose.send({ image: video }); }
 }
 
-/* The same test as knees_seen in engine.py: knees under the bottom edge are only guessed at. */
-const kneesSeen = p => [LK, RK].some(i => p[i].v >= .6 && p[i].y < .99 || p[i].v >= .4 && p[i].y < .93);
-let hiddenSince = null, toldBack = false;
-function stepBack(p, t) {
-  if (lift !== "squat" || !$("alarm").hidden) return;
-  if (p && kneesSeen(p)) {
-    if (toldBack) { toldBack = false; call("Good. Stay there.", cam.on ? "Your knees are in the picture. Carry on." : LIFTS.squat.film); }
-    hiddenSince = null;
-  } else if (t - (hiddenSince ??= t) > 1.5 && !toldBack) {
-    toldBack = true;
-    call("Step back.", LIFTS.squat.lost, "fix");
+const steady = new Steady();
+/* Where to stand, said out loud: before a set starts, and in the middle of one only when reps would be missed. */
+const WHERE = {
+  closer: "You're too small in the picture for me to follow your joints.", back: "Part of you is outside the picture.", middle: "You're at the edge of the picture.",
+  up: "The top of you is cut off, and there's room at the bottom.", down: "Your legs or hands are cut off, and there's room at the top.",
+  none: "If you're far away, come closer. If you're very close, step back.", dark: "I can't tell you from the background.",
+};
+function position(p, t) {
+  if (t - lookedAt > 2) { lookedAt = t; if (!p) { lightNow = brightness(video); relook = true; } }
+  answerNow = judge(p, lift, video.videoWidth / video.videoHeight, answerNow.key, lightNow);
+  if (answerNow.size) sizeNow = answerNow.size;
+  answerNow = lost(answerNow, sizeNow);
+  const inSet = cam.on, waits = inSet ? ["standing", "ready", "finding"].includes(phase) : !$("go").hidden && !$("go").disabled && !reps.length;
+  const free = waits && !micOn && !speaking() && !active() && !document.hidden;
+  const say = guide.next(answerNow, t, { free, inSet }), key = guide.now.key, sign = $("place");
+  sign.hidden = !key || key === "good" && inSet || !inSet && !!reps.length;
+  if (key && sign.dataset.key !== key + lang) { sign.dataset.key = key + lang; sign.className = `place ${key === "good" ? "good" : "off"}`; sign.lang = lang.slice(0, 2); sign.textContent = info.lines[`place_${key}`][lang]; }
+  if (!say) return;
+  const line = info.lines[`place_${say}`][lang];
+  speak({ clips: [{ key: `place_${say}`, tone: info.place.find(([k]) => k === `place_${say}`)[1], strain: 0 }] });
+  call(line, say === "good" ? inSet ? "" : LIFTS[lift].film : WHERE[say === "more" ? key : say], say === "good" ? "" : "fix", lang.slice(0, 2));
+}
+
+/* Clips, kept on this device only. */
+function keepClips(on) { cam?.clips.watch(on); }
+let ticking = null;
+function showTaping(on) {
+  clearInterval(ticking); $("taping").hidden = !on;
+  $("rec").setAttribute("aria-pressed", on); $("rec").textContent = on ? "Stop recording" : "Record me";
+  if (!on) return;
+  const began = Date.now(), show = () => { const s = Math.floor((Date.now() - began) / 1000); $("taping").textContent = `Recording ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; if (!cam?.clips.asked) showTaping(false); };
+  show(); ticking = setInterval(show, 500);
+}
+const tellClip = key => speaking() ? null : speak({ clips: [{ key, tone: "steady", strain: 0 }] });
+async function record(on) {
+  if (!cam?.clips.works) return note("This browser can't record video.", true);
+  if (!on) {
+    showTaping(false);
+    if (await cam.clips.stop()) { tellClip("rec_off"); note("Clip saved on this device. It's under Progress, in Clips for your doctor or trainer."); }
+    return;
   }
+  if (cam.clips.asked) return;
+  if (!cam.clips.start()) return note("Recording didn't start. Close other apps that use the camera and try again.", true);
+  showTaping(true); tellClip("rec_on"); note("Recording, with sound, for up to a minute. It stays on this device.");
+}
+/* They said something hurts: keep the rep before it. */
+let painKept = "";
+async function keepPain(text) {
+  if (text === painKept) return;
+  painKept = text;
+  const kept = await cam?.clips.pain(text || "").catch(() => false);
+  if (kept) note("I kept a clip of your last rep, in case you want to show a doctor. It's under Progress, on this device only.");
 }
 
 const weight = () => +$("weight").value || 0;
@@ -213,7 +262,7 @@ async function start() {
   $("go").hidden = true; $("controls").hidden = false; $("pause").textContent = "Pause"; $("pause").disabled = false;
   call("Watching.", "The first call comes when you finish your first rep.");
   wake();
-  if (cam) source = `camera ${Date.now()}`; else video.currentTime = 0;
+  if (cam) { source = `camera ${Date.now()}`; cam.clips.newSet(); cam.saved = 0; painKept = ""; } else video.currentTime = 0;
   pace.t = null;
   const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/live?${new URLSearchParams({ exercise: lift, target: target(), level: $("level").value, who: coach === "own" ? "coach" : coach, adjust: store.get(`effort ${lift}`) || 0,
     past: before(lift, weight(), source) })}`);
@@ -311,7 +360,7 @@ function answer(m) {
   waiting--; phase = m.phase;
   if (m.phase === "finding" && !ended) {
     unseenSince ??= m.t;
-    if (m.t - unseenSince > 2) note(LIFTS[lift].lost, true);
+    if (m.t - unseenSince > 2 && !cam) note(LIFTS[lift].lost, true);
     // The tracker can lock on to something that isn't a body and stay there. Make it look again.
     if (m.t - lookedAgain > 2) { lookedAgain = m.t; if (m.t - unseenSince > 2) relook = true; }
   } else if (unseenSince !== null) { unseenSince = null; if ($("note").classList.contains("bad")) note(); }
@@ -327,7 +376,10 @@ function answer(m) {
 function finish(rep) {
   const { cue } = rep;
   speak(cue);
-  if (cam) cam.moved = now();
+  if (cam) {
+    cam.moved = now();
+    cam.clips.rep(cue.issue || "", { rep: rep.number, say: cue.say[lang], why: cue.why?.[lang] || "", english: cue.why?.["en-IN"] || "", lang: lang.slice(0, 2) }).catch(() => {});
+  }
   rep.lag = cam ? Math.max(0, now() - rep.end) : Math.max(0, video.currentTime - rep.end) / video.playbackRate;
   reps.push(rep); rack();
   if (rep.counted) big.count(rep.number, target());
@@ -393,6 +445,7 @@ function summary() {
   $("asked").textContent = "How hard did that feel? 10 means you had no rep left.";
   $("feel").hidden = false; $("ask").hidden = false;
   if (set.done) tools.setDone({ ...set, at: Date.now() }, worst?.[0]);
+  if (cam?.saved) $("after").append(Object.assign(document.createElement("button"), { type: "button", className: "plain", textContent: `Watch the ${cam.saved === 1 ? "clip" : `${cam.saved} clips`} I kept`, onclick: () => { tools.open("progress"); $("clipsBox").scrollIntoView(); } }));
 }
 
 /* The lifter's own answer corrects the estimate, a bit at a time, for this exercise. */
@@ -410,18 +463,27 @@ function felt(n) {
 
 /* The skeleton, and a line to reach: knee height for the hips, shoulder height for the elbows. */
 function draw(p) {
-  const w = overlay.width = video.videoWidth, h = overlay.height = video.videoHeight;
+  // As many pixels as the screen shows, so the lines aren't blurry on a phone or a large window.
+  const k = Math.min(3, Math.max(1, Math.ceil($("screen").clientWidth * devicePixelRatio / (video.videoWidth || 1))));
+  const w = video.videoWidth * k, h = video.videoHeight * k;
+  if (overlay.width !== w || overlay.height !== h) { overlay.width = w; overlay.height = h; } else pen.clearRect(0, 0, w, h);
   if (!p) return;
   const ok = i => p[i].v > .5 && p[i].y < .99, at = i => [p[i].x * w, p[i].y * h];
   const size = Math.max(2, h / 160);
   const hot = flash && performance.now() < flash.until ? flash.issue : null;
   pen.lineCap = "round";
   const lines = (pairs, bad) => {
-    pen.lineWidth = bad ? size * 1.8 : size; pen.strokeStyle = bad ? "#ff4a3d" : "#fff";
-    for (const [a, b] of pairs) if (ok(a) && ok(b)) { pen.beginPath(); pen.moveTo(...at(a)); pen.lineTo(...at(b)); pen.stroke(); }
+    for (const [wide, colour] of [[size * (bad ? 3 : 2.2), "rgba(20,33,43,.75)"], [size * (bad ? 1.8 : 1.1), bad ? "#ff4a3d" : "#fff"]]) {      // a dark edge, so it shows on a white shirt
+      pen.lineWidth = wide; pen.strokeStyle = colour;
+      for (const [a, b] of pairs) if (ok(a) && ok(b)) { pen.beginPath(); pen.moveTo(...at(a)); pen.lineTo(...at(b)); pen.stroke(); }
+    }
   };
   lines(TORSO, ["lean", "hips", "arch"].includes(hot));
+  lines(lift === "squat" ? ARMS : LEGS, false);
   lines(lift === "squat" ? LEGS : ARMS, ["knees", "uneven", "lockout", "elbow"].includes(hot));
+  for (const i of p.keys()) if (ok(i)) {
+    pen.beginPath(); pen.arc(...at(i), size * 1.5, 0, 7); pen.fillStyle = "#fff"; pen.fill(); pen.lineWidth = size * .8; pen.strokeStyle = COLOUR.blue; pen.stroke();
+  }
   const [left, right] = lift === "squat" ? [[LK, LH], [RK, RH]] : lift === "curl" ? [[LE, LW], [RE, RW]] : [[LS, LE], [RS, RE]];
   const [knee, hip] = p[left[0]].v > p[right[0]].v ? left : right;   // or shoulder and elbow, or elbow and hand
   if (p[knee].v < .4) return;
@@ -464,6 +526,7 @@ function gauge(depth) {
 }
 
 /* The camera. The picture stays here: only joint positions go to the coach. */
+let guide = new Guide(), answerNow = { key: "" }, lightNow = 255, lookedAt = 0, sizeNow = 0;
 const now = () => (performance.now() - (cam?.began ?? 0)) / 1000;
 
 async function openCamera() {
@@ -483,20 +546,25 @@ async function openCamera() {
     if (url) { URL.revokeObjectURL(url); url = null; }
     video.removeAttribute("src"); video.onerror = null; video.srcObject = stream;
     await video.play();
-    hiddenSince = null; toldBack = false;
-    cam = { stream, began: performance.now(), on: false, moved: 0, watch: null, mute: silent };
+    guide = new Guide(); answerNow = { key: "" }; steady.next(null); lightNow = 255; lookedAt = sizeNow = 0;
+    cam = { stream, began: performance.now(), on: false, moved: 0, watch: null, mute: silent, took: [] };
+    cam.clips = new Clips(stream, { about: () => ({ lift, weight: weight() }), saved: () => { if (cam) cam.saved = (cam.saved || 0) + 1; },
+      failed: () => note("Clips can't be kept in this browser. Private windows and full storage both stop them.", true) });
     for (const e of [video, overlay]) { e.hidden = false; e.classList.toggle("mirror", facing === "user"); }
     $("drop").hidden = $("sample").hidden = true; $("controls").hidden = false;
-    $("pause").hidden = $("again").hidden = $("progress").hidden = true; $("flip").hidden = $("sos").hidden = false; $("hands").hidden = !stream.getAudioTracks().length || !info.voice; $("other").textContent = "Close the camera";
+    $("pause").hidden = $("again").hidden = $("progress").hidden = true; $("flip").hidden = $("sos").hidden = false; $("hands").hidden = !stream.getAudioTracks().length || !info.voice; $("rec").hidden = !cam.clips.works; $("other").textContent = "Close the camera";
     $("go").hidden = false; $("go").disabled = true; $("go").textContent = "Getting ready…";
     call("Getting ready.", "Loading the body tracker and the coach's voice.");
     const mine = cam;
     if (stream.getAudioTracks().length) { ears?.close(); ears = new Ears(stream); await ears.open(); }
-    const [, trouble] = await Promise.all([loadPose(true), loadVoice(), prepare(lang)]);
+    const [, trouble] = await Promise.all([loadPose(wasSlow()), loadVoice(), prepare(lang), preload(info, lang, info.place).catch(() => {})]);
     if (cam !== mine) return;
-    latest = null; pose.reset(); await pose.send({ image: video });
+    latest = null; pose.reset(); await tryOut();
+    if (cam !== mine) return;
+    keepClips(store.get("keep clips") !== "off");
     lookOut(); see(mine); stayAwake(); handsFree(mine);
-    note([silent, trouble].filter(Boolean).join(" "));
+    const first = !store.get("told clips") && cam.clips.auto; if (first) store.set("told clips", "yes");
+    note([silent, trouble, first && "I keep short clips of wrong reps on this device only. You can turn that off under Progress."].filter(Boolean).join(" "));
     call("Ready.", LIFTS[lift].film);
     $("go").disabled = false; $("go").textContent = "Start the set"; $("go").focus();
   } catch (e) {
@@ -511,6 +579,7 @@ function closeCamera() {
   if (!cam) return;
   const old = cam;
   cam = null;
+  old.clips.close().catch(() => {}); showTaping(false); $("rec").hidden = $("place").hidden = true;
   old.watch?.close(); ears?.close(); ears = null;
   old.lock?.release().catch(() => {});
   old.stream.getTracks().forEach(t => t.stop());
@@ -528,11 +597,18 @@ function see(mine) {
     busy = true;
     try {
       if (relook) { relook = false; pose.reset(); }
-      const t = now();
+      const t = now(), began = performance.now();
       await pose.send({ image: video });
       if (cam !== mine) return;
+      mine.took.push(performance.now() - began);
       const p = joints();
-      draw(p); stepBack(p, t);
+      draw(steady.next(p, t)); position(p, t);
+      const rests = !mine.on || ["standing", "ready", "finding"].includes(phase);
+      mine.clips.tick(rests);
+      if (mine.took.length >= 45) {      // the phone may have got hot since it was tried out
+        const usual = mine.took.sort((a, b) => a - b)[22]; mine.took = [];
+        if (!light && !mine.on && usual > SLOW * 1.4) await goEasy();
+      }
       const frame = JSON.stringify({ t, p: p && p.flatMap(j => [j.x * video.videoWidth / video.videoHeight, j.y, j.v]).map(n => +n.toFixed(4)) });
       if (mine.watch?.readyState === 1) mine.watch.send(frame);
       if (mine.on && socket?.readyState === 1) { waiting++; socket.send(frame); setOver(t); }
@@ -608,6 +684,7 @@ async function afterSet(spoken) {
   const mine = cam, turn = run;
   await spoken;
   if (cam !== mine || turn !== run || active() || mine.on) return;
+  if (mine.hurt) { const text = mine.hurt; mine.hurt = ""; return heard(text, { level: "care" }, true).catch(e => { $("hearing").textContent = e.message; }); }
   asking = true;
   await sayFixed("ask_effort");
   if (cam === mine && turn === run) listenNow();
@@ -685,11 +762,18 @@ async function handsFree(mine) {
   if (hands && cam === mine) { hands = false; showHands(); note("Hands-free is off after a lot of listening. Press it to turn it on again."); }
 }
 let lastCue = null;
-function obey({ command, level }, mine) {
+function obey({ command, level, text }, mine) {
   if (cam !== mine || active()) return;
   if (level === "sos" || level === "red") return ring("asked");
+  if (level === "care") {
+    keepPain(text);
+    if (!cam.on || !reps.length) { if (cam.on) endSet(); return heard(text, { level }, true).catch(() => {}); }
+    cam.hurt = text; return endSet();        // the set is closed first, then the coach answers
+  }
   const n = reps.filter(r => r.counted).length;
   if (command === "start" && !cam.on && !$("go").hidden && !$("go").disabled) return start();
+  if (command === "record") return record(true);
+  if (command === "cut" || command === "stop" && !cam.on && cam.clips.asked) return record(false);
   if (["stop", "done"].includes(command) && cam.on) return endSet();
   if (command === "stop") return silence();
   if (command === "skip") return cam.on ? endSet() : tools.skip();
@@ -765,6 +849,7 @@ async function heard(text, said, aloud) {
   offering = false;
   if (asking && said?.effort) { felt(said.effort); await sayFixed("got_it"); $("hearing").textContent = "Tap the button when you want to talk."; return aloud && listenNow(); }
   if (cam && !cam.on && START.test(text) && !$("go").hidden) return start();
+  if (cam && ["record", "cut"].includes(said?.command)) { $("hearing").textContent = "Tap the button when you want to talk."; return record(said.command === "record"); }
   asking = false;
   $("hearing").textContent = "Thinking…";
   const dots = thinking();
@@ -778,6 +863,7 @@ async function heard(text, said, aloud) {
   } catch (e) {
     throw e.name === "TimeoutError" || e instanceof TypeError || e instanceof SyntaxError ? new Error("I couldn't reach the coach. Check the connection and ask again.") : e;
   } finally { dots.remove(); }
+  if (cam && ["care", "red"].includes(answer.level)) keepPain(text);
   await replied(answer, aloud);
   if (aloud && answer.level !== "sos" && !active()) await listenNow();
 }
@@ -879,7 +965,8 @@ function showHow() {
 async function message() { offering = false; $("hearing").textContent = "Telling your contact…"; $("hearing").textContent = outcome(await tell("symptoms")); }
 
 $("cam").onclick = openCamera;
-$("hands").onclick = () => { hands = !hands; store.set("hands free", hands ? "on" : "off"); showHands(); note(hands ? "Say start, stop, skip, repeat or how many. Short words only, in any of the 11 languages." : ""); if (hands && cam) handsFree(cam); else ears?.stop(); };
+$("hands").onclick = () => { hands = !hands; store.set("hands free", hands ? "on" : "off"); showHands(); note(hands ? "Say start, stop, skip, repeat, how many or record me. Short words only, in any of the 11 languages." : ""); if (hands && cam) handsFree(cam); else ears?.stop(); };
+$("rec").onclick = () => record(!cam?.clips.asked);
 $("flip").onclick = () => { facing = facing === "user" ? "environment" : "user"; closeCamera(); openCamera(); };
 $("setBtn").onclick = endSet;
 $("sos").onclick = () => ring("asked");
@@ -1008,7 +1095,7 @@ const lent = { info, keep: store, open: tools.open, coach: () => coach, pickCoac
     try { for (const [key, tone] of [["open_ready", "steady"], ["last_one", "hype"]]) { const k = info.people[id].own.includes(key) ? `${id}.${key}` : key; await sayLine(address(info, l, k, tone), info.lines[k][l], l); } }
     finally { speakAs(who()); }
   },
-  lang: () => lang, lift: () => lift, eats: () => $("food").value, setUp: setUpSet,
+  keepClips, lang: () => lang, lift: () => lift, eats: () => $("food").value, setUp: setUpSet,
   listen: listenOnce, listening: () => micOn, stopListening: () => ears?.stop(),
   speak: (sound, text, language) => { if (!cam?.on && !active()) { wake(); return sayLine(withVoice(sound, language), text, language); } },
   line: (sound, text, language) => active() ? Promise.resolve() : (wake(), sayLine(sound, text, language)), quiet: () => { silence(); ears?.stop(); }, order: listenForOrder,
@@ -1033,5 +1120,5 @@ tour.setUp(lent, !sets().length);
 /* The body tracker is about 12 MB. Fetch it while the visitor reads, so the camera starts sooner. Not on a slow or metered connection. */
 const line_ = navigator.connection;
 if (!line_?.saveData && line_?.type !== "cellular" && !/2g|3g/.test(line_?.effectiveType || ""))
-  setTimeout(() => { for (const f of ["pose_solution_packed_assets.data", "pose_landmark_lite.tflite", "pose_solution_simd_wasm_bin.wasm"])
+  setTimeout(() => { for (const f of ["pose_solution_packed_assets.data", wasSlow() ? "pose_landmark_lite.tflite" : "pose_landmark_full.tflite", "pose_solution_simd_wasm_bin.wasm"])
     fetch(`vendor/pose/${f}`, { priority: "low" }).then(r => r.blob()).catch(() => {}); }, 2500);

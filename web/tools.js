@@ -8,6 +8,7 @@ import { face } from "./coaches.js";
 import * as kit from "./kit.js";
 import * as elders from "./parents.js";
 import * as own from "./own.js";
+import * as clipview from "./clipview.js";
 
 const $ = id => document.getElementById(id);
 const make = (tag, text = "", more = {}) => Object.assign(document.createElement(tag), { textContent: text, ...more });
@@ -21,7 +22,7 @@ export function open(name) {
   }
   if (name && $(`tool-${name}`).getBoundingClientRect().top < 0) $(`tool-${name}`).scrollIntoView();      // on a phone the buttons are at the bottom of the screen
   if (name !== "form") theStage?.play(false);
-  if (name === "progress") showProgress();
+  if (name === "progress") { showProgress(); clipview.show(); }
   if (name === "form") showForm(); else walk(false);
   if (name === "coach") { showCoaches(); fillOwn(); }
   if (name === "kit") showKit(all().filter(s => s.weight).at(-1));
@@ -374,6 +375,7 @@ function showCoaches() {
 export const lifted = () => { if (!$("tool-form").hidden) showForm(); if (session) showBar(); };
 
 export function setUp(lent) {
+  clipview.setUp(lent);
   app = lent;
   for (const b of $("tools").children) b.onclick = () => open(b.getAttribute("aria-expanded") === "true" ? "" : b.dataset.open);
   $("wishForm").onsubmit = e => { e.preventDefault(); planToday(); };

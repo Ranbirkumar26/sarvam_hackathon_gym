@@ -95,7 +95,18 @@
   "curl_lockout_1": "Straighten your arm at the bottom.",
   "curl_lockout_2": "All the way down, until your arm is straight.",
   "elbow_1": "Keep your elbow still.",
-  "elbow_2": "Pin your elbow to your side."
+  "elbow_2": "Pin your elbow to your side.",
+  "place_closer": "Come closer.",
+  "place_back": "Step back.",
+  "place_more": "A little more.",
+  "place_middle": "Move to the middle.",
+  "place_up": "Tilt the camera up a little.",
+  "place_down": "Tilt the camera down a little.",
+  "place_none": "I can't see you. Come in front of the camera.",
+  "place_dark": "It's too dark. Turn on a light.",
+  "place_good": "Perfect. Stay right there.",
+  "rec_on": "Recording you now.",
+  "rec_off": "Clip saved."
  },
  "why": {
   "partial": "Hips only came down to {above}° above level.",
